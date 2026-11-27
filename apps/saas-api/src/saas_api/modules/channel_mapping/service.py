@@ -10,6 +10,7 @@ from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...common.request_context import current_context
 from ...database.transaction import tenant_context
+from ..agent_management.repositories import AgentsRepository
 from ..auth.principal import AuthenticatedUser
 from ..tenant.repositories import WorkspacesRepository
 from .chatwoot import ChatwootClient, ChatwootError
@@ -97,15 +98,38 @@ class ChannelService:
             raise AppError(404, "RESOURCE_NOT_FOUND", "channel not found")
         if principal.scope == "tenant" and channel.tenant_id != principal.tenant_id:
             raise AppError(404, "RESOURCE_NOT_FOUND", "channel not found")
+
+        bind_agent = "default_agent_id" in body.model_fields_set
         async with tenant_context(self._pool, channel.tenant_id) as conn:
-            updated = await ChannelsRepository(conn).update(
-                channel_id,
-                display_name=body.display_name,
-                status=body.status,
-            )
+            repo = ChannelsRepository(conn)
+            if body.display_name is not None or body.status is not None:
+                await repo.update(
+                    channel_id, display_name=body.display_name, status=body.status
+                )
+            if bind_agent:
+                await self._assert_bindable_agent(conn, channel, body.default_agent_id)
+                updated = await repo.set_default_agent(
+                    channel_id,
+                    None if body.default_agent_id is None else str(body.default_agent_id),
+                )
+            else:
+                updated = await repo.find_by_id(channel_id)
         if updated is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "channel not found")
         return updated.to_dict()
+
+    async def _assert_bindable_agent(self, conn: Any, channel: Any, agent_id: Any) -> None:
+        if agent_id is None:
+            return
+        agent = await AgentsRepository(conn).find_by_id(str(agent_id))
+        if agent is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "agent not found")
+        if agent.workspace_id != channel.workspace_id:
+            raise AppError(400, "PARAM_INVALID", "agent belongs to another workspace")
+        if agent.status != "active":
+            raise AppError(409, "RESOURCE_CONFLICT", "agent is archived")
+        if agent.active_version_id is None:
+            raise AppError(400, "PARAM_INVALID", "agent has no published version")
 
     # --- 内部 -----------------------------------------------------------------
 

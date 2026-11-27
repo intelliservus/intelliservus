@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -20,3 +21,4 @@ class UpdateChannelRequest(BaseModel):
 
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     status: Literal["active", "disabled"] | None = None
+    default_agent_id: uuid.UUID | None = None

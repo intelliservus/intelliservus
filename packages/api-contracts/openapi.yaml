@@ -585,6 +585,276 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /workspaces/{id}/agents:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listAgents
+      summary: 工作空间的 Agent 列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Agent 列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Agent'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createAgent
+      summary: 创建 Agent 草稿
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAgentRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 名称冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getAgent
+      summary: Agent 详情
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Agent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateAgent
+      summary: 更新草稿或归档
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentRequest'
+      responses:
+        '200':
+          description: 更新后的 Agent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /agents/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listAgentVersions
+      summary: 版本历史
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createAgentVersion
+      summary: 把草稿冻结为新版本
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: 新版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Agent 已归档
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agents/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: publishAgent
+      summary: 发布指定版本
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: 发布后的 Agent 与版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentRelease'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Agent 已归档或快照损坏
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /agents/{id}/rollback:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: rollbackAgent
+      summary: 回滚到指定版本
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: 回滚后的 Agent 与版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentRelease'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Agent 已归档或快照损坏
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -625,6 +895,137 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    ModelConfig:
+      type: object
+      properties:
+        provider:
+          type: [string, 'null']
+        name:
+          type: [string, 'null']
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+        max_tokens:
+          type: integer
+          minimum: 1
+    HandoffPolicy:
+      type: object
+      properties:
+        timeout_minutes:
+          type: integer
+          minimum: 1
+          maximum: 1440
+        offline_message:
+          type: [string, 'null']
+    AgentSnapshot:
+      type: object
+      required: [schema_version, instructions, autonomy]
+      properties:
+        schema_version:
+          type: integer
+        instructions:
+          type: string
+        sop:
+          type: [string, 'null']
+        model:
+          $ref: '#/components/schemas/ModelConfig'
+        autonomy:
+          type: string
+          enum: [A0, A1, A2]
+        handoff_policy:
+          $ref: '#/components/schemas/HandoffPolicy'
+        knowledge_base_version_id:
+          type: [string, 'null']
+        tool_version_ids:
+          type: array
+          items:
+            type: string
+        identity_policy_version:
+          type: [string, 'null']
+        evaluation_report_id:
+          type: [string, 'null']
+    Agent:
+      type: object
+      required: [id, workspaceId, name, status, draftSnapshot]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, archived]
+        draftSnapshot:
+          $ref: '#/components/schemas/AgentSnapshot'
+        activeVersionId:
+          type: [string, 'null']
+          format: uuid
+    AgentVersion:
+      type: object
+      required: [id, agentId, versionNo, snapshot, checksum, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        snapshot:
+          $ref: '#/components/schemas/AgentSnapshot'
+        checksum:
+          type: string
+        createdBy:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        active:
+          type: boolean
+    AgentRelease:
+      type: object
+      required: [agent, version]
+      properties:
+        agent:
+          $ref: '#/components/schemas/Agent'
+        version:
+          $ref: '#/components/schemas/AgentVersion'
+    CreateAgentRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    UpdateAgentRequest:
+      type: object
+      properties:
+        instructions:
+          type: string
+        sop:
+          type: [string, 'null']
+        model:
+          $ref: '#/components/schemas/ModelConfig'
+        autonomy:
+          type: string
+          enum: [A0, A1, A2]
+        handoff_policy:
+          $ref: '#/components/schemas/HandoffPolicy'
+        status:
+          type: string
+          enum: [active, archived]
+    VersionRequest:
+      type: object
+      required: [version_id]
+      properties:
+        version_id:
+          type: string
+          format: uuid
     Channel:
       type: object
       required: [id, workspaceId, inboxId, status]
@@ -705,6 +1106,9 @@ components:
         status:
           type: string
           enum: [active, disabled]
+        default_agent_id:
+          type: [string, 'null']
+          format: uuid
     ApiMeta:
       type: object
       required: [request_id]

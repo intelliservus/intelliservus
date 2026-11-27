@@ -222,3 +222,152 @@ async def test_patch_channel_updates_display_name(
     assert response.status_code == 200
     assert response.json()["data"]["displayName"] == "售后"
     assert response.json()["data"]["status"] == "disabled"
+
+
+async def publish_agent(call: Any, token: str, workspace_id: str, name: str = "Support") -> str:
+    created = await call(
+        "POST",
+        f"/api/v1/workspaces/{workspace_id}/agents",
+        headers=auth(token),
+        json={"name": name},
+    )
+    agent_id = created.json()["data"]["id"]
+    await call(
+        "PATCH",
+        f"/api/v1/agents/{agent_id}",
+        headers=auth(token),
+        json={"instructions": "你是客服"},
+    )
+    version = await call(
+        "POST", f"/api/v1/agents/{agent_id}/versions", headers=auth(token)
+    )
+    version_id = version.json()["data"]["id"]
+    await call(
+        "POST",
+        f"/api/v1/agents/{agent_id}/publish",
+        headers=auth(token),
+        json={"version_id": version_id},
+    )
+    return str(agent_id)
+
+
+async def test_channel_binds_published_agent(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+    fake_chatwoot: None,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Bind Tenant", suffixes=("a",))
+    token = await login_member(
+        db_call, admin_pool, password_hash, tenant, email="bind@channels.test"
+    )
+    workspace_id = tenant["workspace_ids"][0]
+    created = await register(db_call, token, workspace_id, REGISTER_BODY)
+    channel_id = created.json()["data"]["channels"][0]["id"]
+    agent_id = await publish_agent(db_call, token, workspace_id)
+
+    response = await db_call(
+        "PATCH",
+        f"/api/v1/channels/{channel_id}",
+        headers=auth(token),
+        json={"default_agent_id": agent_id},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"]["defaultAgentId"] == agent_id
+
+
+async def test_channel_rejects_unpublished_agent(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+    fake_chatwoot: None,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Unpublished Tenant", suffixes=("a",))
+    token = await login_member(
+        db_call, admin_pool, password_hash, tenant, email="unpub@channels.test"
+    )
+    workspace_id = tenant["workspace_ids"][0]
+    created = await register(db_call, token, workspace_id, REGISTER_BODY)
+    channel_id = created.json()["data"]["channels"][0]["id"]
+    agent = await db_call(
+        "POST",
+        f"/api/v1/workspaces/{workspace_id}/agents",
+        headers=auth(token),
+        json={"name": "Draft Only"},
+    )
+    agent_id = agent.json()["data"]["id"]
+
+    response = await db_call(
+        "PATCH",
+        f"/api/v1/channels/{channel_id}",
+        headers=auth(token),
+        json={"default_agent_id": agent_id},
+    )
+
+    assert response.status_code == 400
+
+
+async def test_channel_rejects_archived_agent(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+    fake_chatwoot: None,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Archived Tenant", suffixes=("a",))
+    token = await login_member(
+        db_call, admin_pool, password_hash, tenant, email="arch@channels.test"
+    )
+    workspace_id = tenant["workspace_ids"][0]
+    created = await register(db_call, token, workspace_id, REGISTER_BODY)
+    channel_id = created.json()["data"]["channels"][0]["id"]
+    agent_id = await publish_agent(db_call, token, workspace_id)
+    await db_call(
+        "PATCH",
+        f"/api/v1/agents/{agent_id}",
+        headers=auth(token),
+        json={"status": "archived"},
+    )
+
+    response = await db_call(
+        "PATCH",
+        f"/api/v1/channels/{channel_id}",
+        headers=auth(token),
+        json={"default_agent_id": agent_id},
+    )
+
+    assert response.status_code == 409
+
+
+async def test_channel_rejects_cross_tenant_agent(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+    fake_chatwoot: None,
+) -> None:
+    owner = await create_tenant(admin_pool, "Channel Owner", suffixes=("a",))
+    other = await create_tenant(admin_pool, "Agent Owner", suffixes=("a",))
+    owner_token = await login_member(
+        db_call, admin_pool, password_hash, owner, email="co@channels.test"
+    )
+    other_token = await login_member(
+        db_call, admin_pool, password_hash, other, email="ao@channels.test"
+    )
+    created = await register(db_call, owner_token, owner["workspace_ids"][0], REGISTER_BODY)
+    channel_id = created.json()["data"]["channels"][0]["id"]
+    foreign_agent = await publish_agent(
+        db_call, other_token, other["workspace_ids"][0], "Foreign"
+    )
+
+    response = await db_call(
+        "PATCH",
+        f"/api/v1/channels/{channel_id}",
+        headers=auth(owner_token),
+        json={"default_agent_id": foreign_agent},
+    )
+
+    assert response.status_code == 404

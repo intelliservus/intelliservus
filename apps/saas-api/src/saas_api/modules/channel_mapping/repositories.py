@@ -287,6 +287,23 @@ class ChannelsRepository(Repository):
             )
             return channel_id if cur.rowcount == 1 else None
 
+    async def set_default_agent(
+        self, channel_id: str, agent_id: str | None
+    ) -> ChannelRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                UPDATE support.channels
+                   SET default_agent_id = %s, updated_at = now()
+                 WHERE id = %s
+                RETURNING id, tenant_id, workspace_id, inbox_id, display_name,
+                          status, default_agent_id
+                """,
+                [agent_id, channel_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _channel(row)
+
     async def update(
         self,
         channel_id: str,

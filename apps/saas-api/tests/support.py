@@ -257,3 +257,23 @@ async def seed_support_event(
         retry_of=None,
         payload={"support_event_id": support_event_id, "delivery_id": delivery_id},
     )
+
+
+async def login_tenant_member(
+    call: Any,
+    pool: Any,
+    password_hash: str,
+    tenant: dict[str, Any],
+    *,
+    email: str,
+    role: str = "admin",
+) -> str:
+    user_id = await create_user(pool, password_hash, email)
+    await add_membership(
+        pool,
+        tenant_id=tenant["tenant_id"],
+        workspace_id=tenant["workspace_ids"][0],
+        user_id=user_id,
+        role_id=tenant["admin_role_id" if role == "admin" else "agent_role_id"],
+    )
+    return await login_as(call, email)

@@ -50,6 +50,8 @@ worker  → 任意服务（仅通过内部 API 或队列，不直连其数据库
 所有出站 → outbound-security（无例外）
 ```
 
+`saas-api` 的领域模块：`auth` / `iam` / `tenant` / `audit` / `ingress` / `support_adapter` / `channel_mapping` / `agent_management`。跨模块只读通过对方的 repository，写入各自的表。
+
 ## 4. 三套等级与四重门禁
 
 | 体系 | 取值 | 控制什么 |
