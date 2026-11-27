@@ -76,6 +76,8 @@ openspec list                # 查看进行中的 change
 openspec list --specs        # 查看现行能力规格
 ```
 
+渠道开通需要 `CHATWOOT_BASE_URL`、`CHATWOOT_PLATFORM_TOKEN`、`CHATWOOT_WEBHOOK_URL` 与 `SECRET_ENCRYPTION_KEY`（base64 32 字节）；缺失时渠道 API 返回 503，Ingress 回退到进程级 `CHATWOOT_WEBHOOK_SECRETS`。
+
 ## 6. OpenSpec 约定
 
 - 任何开发任务必须先对应一个 `changes/<id>`，不允许"顺手改"。

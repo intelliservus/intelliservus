@@ -7,6 +7,7 @@ import socket
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from psycopg_pool import AsyncConnectionPool
 
@@ -14,13 +15,21 @@ from .common.config import Settings, load_config
 from .common.logging import JsonLogger
 from .database.pool import create_pool
 from .database.transaction import tenant_context
-from .modules.support_adapter.mapping import UnmappedResolver
+from .modules.channel_mapping.handlers import BackfillHandler, ProvisioningHandler
+from .modules.channel_mapping.provisioning import ProvisioningService
+from .modules.channel_mapping.resolver import SqlMappingResolver
+from .modules.channel_mapping.secrets import SecretStore
 from .modules.support_adapter.repositories import OutboxEvent, OutboxRepository
 from .modules.support_adapter.service import ProcessingError, SupportAdapterService
 
 SERVICE_NAME = "saas-worker"
 MAX_ATTEMPTS = 5
 DEFAULT_BACKOFF_SECONDS = (2.0, 4.0, 8.0, 16.0, 32.0)
+SUPPORT_EVENT_RECEIVED = "support.event.received"
+
+
+class EventHandler(Protocol):
+    async def handle(self, event: OutboxEvent) -> str: ...
 
 
 class Worker:
@@ -36,6 +45,7 @@ class Worker:
         backoff_seconds: Sequence[float] = DEFAULT_BACKOFF_SECONDS,
         jitter_ratio: float = 0.2,
         lease_seconds: int = 300,
+        handlers: dict[str, EventHandler] | None = None,
     ) -> None:
         self._pool = pool
         self._service = service
@@ -46,6 +56,7 @@ class Worker:
         self._backoff = backoff_seconds
         self._jitter_ratio = jitter_ratio
         self._lease_seconds = lease_seconds
+        self._handlers = handlers or {}
 
     async def reclaim_stale(self) -> int:
         async with tenant_context(self._pool, None) as conn:
@@ -68,7 +79,7 @@ class Worker:
             return False
 
         try:
-            outcome = await self._service.process(event)
+            outcome = await self._dispatch(event)
         except Exception as exc:  # noqa: BLE001 - 分类后写入重试或死信
             await self._record_failure(event, exc)
             return True
@@ -84,6 +95,16 @@ class Worker:
             outcome=outcome,
         )
         return True
+
+    async def _dispatch(self, event: OutboxEvent) -> str:
+        if event.event_type == SUPPORT_EVENT_RECEIVED:
+            return await self._service.process(event)
+        handler = self._handlers.get(event.event_type)
+        if handler is None:
+            raise ProcessingError(
+                f"unknown event type: {event.event_type}", permanent=True
+            )
+        return await handler.handle(event)
 
     async def run(self, stop: asyncio.Event) -> None:
         delay = self._poll_initial
@@ -144,11 +165,19 @@ class Worker:
 async def _run(settings: Settings, logger: JsonLogger, worker_id: str) -> None:
     pool = create_pool(settings.database_url)
     await pool.open()
+    secret_store = SecretStore.from_config(settings.secret_encryption_key)
+    provisioning = ProvisioningService(
+        pool, settings, logger, secret_store=secret_store
+    )
     worker = Worker(
         pool,
-        SupportAdapterService(pool, UnmappedResolver(), logger),
+        SupportAdapterService(pool, SqlMappingResolver(), logger),
         logger,
         worker_id=worker_id,
+        handlers={
+            "mapping.provision": ProvisioningHandler(provisioning),
+            "mapping.backfill": BackfillHandler(pool, logger),
+        },
     )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

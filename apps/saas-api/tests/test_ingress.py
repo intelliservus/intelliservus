@@ -9,7 +9,13 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from saas_api.common.config import Settings
+from saas_api.common.errors import AppError
 from saas_api.common.logging import JsonLogger
+from saas_api.modules.channel_mapping.repositories import (
+    SECRET_SCOPE_WEBHOOK,
+    SecretsRepository,
+)
+from saas_api.modules.channel_mapping.secrets import SecretStore
 from saas_api.modules.ingress.service import IngressService
 from saas_api.modules.ingress.signature import compute_signature
 from saas_api.modules.support_adapter.repositories import OutboxRepository
@@ -260,3 +266,96 @@ async def test_receive_transaction_rolls_back_on_write_failure(
         await service.receive(raw=body, headers=headers, trace_id="trace-rollback")
 
     assert await _counts(admin_pool) == {"deliveries": 0, "events": 0, "outbox": 0}
+
+
+async def store_account_secret(
+    pool: AsyncConnectionPool,
+    settings: Settings,
+    *,
+    account_id: str,
+    secret: str,
+) -> None:
+    store = SecretStore.from_config(settings.secret_encryption_key)
+    assert store is not None
+    ciphertext = store.encrypt(
+        scope=SECRET_SCOPE_WEBHOOK, ref_key=account_id, plaintext=secret
+    )
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            await SecretsRepository(conn).upsert(
+                scope=SECRET_SCOPE_WEBHOOK,
+                ref_key=account_id,
+                ciphertext=ciphertext,
+                key_version=1,
+            )
+
+
+async def test_signature_falls_back_to_account_secret(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    log_stream: io.StringIO,
+    clean_db: None,
+) -> None:
+    await store_account_secret(
+        app_pool, settings, account_id="1", secret="account-secret"
+    )
+    service = IngressService(
+        app_pool,
+        settings.model_copy(update={"webhook_secrets": []}),
+        JsonLogger("test", log_stream),
+    )
+    headers, body = signed(BASE_PAYLOAD, secret="account-secret")
+
+    result = await service.receive(raw=body, headers=headers, trace_id="trace-account")
+
+    assert result.status == "accepted"
+    assert await _counts(admin_pool) == {"deliveries": 1, "events": 1, "outbox": 1}
+
+
+async def test_account_secret_rejects_wrong_signature(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    log_stream: io.StringIO,
+    clean_db: None,
+) -> None:
+    await store_account_secret(
+        app_pool, settings, account_id="1", secret="account-secret"
+    )
+    service = IngressService(
+        app_pool,
+        settings.model_copy(update={"webhook_secrets": []}),
+        JsonLogger("test", log_stream),
+    )
+    headers, body = signed(BASE_PAYLOAD, secret="wrong-secret")
+
+    with pytest.raises(AppError) as exc:
+        await service.receive(raw=body, headers=headers, trace_id="trace-wrong")
+
+    assert exc.value.code == "WEBHOOK_SIGNATURE_INVALID"
+    assert await _counts(admin_pool) == {"deliveries": 0, "events": 0, "outbox": 0}
+
+
+async def test_rotated_secret_window_accepts_previous_value(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    log_stream: io.StringIO,
+    clean_db: None,
+) -> None:
+    await store_account_secret(app_pool, settings, account_id="1", secret="old-secret")
+    await store_account_secret(app_pool, settings, account_id="1", secret="new-secret")
+    service = IngressService(
+        app_pool,
+        settings.model_copy(update={"webhook_secrets": []}),
+        JsonLogger("test", log_stream),
+    )
+
+    old_headers, old_body = signed(BASE_PAYLOAD, secret="old-secret")
+    new_headers, new_body = signed(BASE_PAYLOAD, secret="new-secret", delivery="delivery-2")
+
+    old_result = await service.receive(raw=old_body, headers=old_headers, trace_id="t")
+    new_result = await service.receive(raw=new_body, headers=new_headers, trace_id="t")
+    assert old_result.status == "accepted"
+    assert new_result.status == "accepted"

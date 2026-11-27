@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import io
 from collections.abc import AsyncIterator
 from typing import Any
@@ -45,6 +46,10 @@ def settings() -> Settings:
         allowed_origins=[ORIGIN],
         cookie_secure=False,
         webhook_secrets=["test-webhook-secret"],
+        chatwoot_base_url="http://chatwoot:3000",
+        chatwoot_platform_token="platform-token",
+        chatwoot_webhook_url="http://saas-api:3000/api/v1/ingress/chatwoot",
+        secret_encryption_key=base64.b64encode(b"k" * 32).decode(),
     )
 
 

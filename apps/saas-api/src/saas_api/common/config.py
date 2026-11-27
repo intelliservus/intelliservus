@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import os
 from collections.abc import Mapping
 from typing import Literal, cast
@@ -27,6 +28,11 @@ class Settings(BaseModel):
     webhook_secrets: list[str] = []
     webhook_max_body_bytes: int = 1_048_576
     webhook_timestamp_tolerance_seconds: int = 300
+    chatwoot_base_url: str = ""
+    chatwoot_platform_token: str = ""
+    chatwoot_webhook_url: str = ""
+    chatwoot_service_email_domain: str = "service.intelliservus.local"
+    secret_encryption_key: str = ""
 
     @field_validator("jwt_secret")
     @classmethod
@@ -70,6 +76,25 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         source, "WEBHOOK_TIMESTAMP_TOLERANCE_SECONDS", 300, problems
     )
 
+    chatwoot_base_url = source.get("CHATWOOT_BASE_URL", "").strip()
+    chatwoot_platform_token = source.get("CHATWOOT_PLATFORM_TOKEN", "").strip()
+    chatwoot_webhook_url = source.get("CHATWOOT_WEBHOOK_URL", "").strip()
+    if chatwoot_base_url:
+        if not chatwoot_platform_token:
+            problems.append("CHATWOOT_PLATFORM_TOKEN is required when CHATWOOT_BASE_URL is set")
+        if not chatwoot_webhook_url:
+            problems.append("CHATWOOT_WEBHOOK_URL is required when CHATWOOT_BASE_URL is set")
+
+    secret_encryption_key = source.get("SECRET_ENCRYPTION_KEY", "").strip()
+    if secret_encryption_key:
+        try:
+            decoded = base64.b64decode(secret_encryption_key, validate=True)
+        except ValueError:
+            problems.append("SECRET_ENCRYPTION_KEY must be base64")
+        else:
+            if len(decoded) != 32:
+                problems.append("SECRET_ENCRYPTION_KEY must decode to 32 bytes")
+
     if problems:
         raise ConfigError("Invalid configuration: " + "; ".join(problems))
 
@@ -83,6 +108,13 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         webhook_secrets=webhook_secrets,
         webhook_max_body_bytes=webhook_max_body_bytes,
         webhook_timestamp_tolerance_seconds=webhook_tolerance,
+        chatwoot_base_url=chatwoot_base_url,
+        chatwoot_platform_token=chatwoot_platform_token,
+        chatwoot_webhook_url=chatwoot_webhook_url,
+        chatwoot_service_email_domain=source.get(
+            "CHATWOOT_SERVICE_EMAIL_DOMAIN", "service.intelliservus.local"
+        ),
+        secret_encryption_key=secret_encryption_key,
     )
 
 

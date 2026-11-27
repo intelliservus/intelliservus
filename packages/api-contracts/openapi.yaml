@@ -478,6 +478,113 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /workspaces/{id}/channels:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listChannels
+      summary: 渠道与 Chatwoot 映射
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 工作空间的映射与渠道
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelWorkspace'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createChannel
+      summary: 开通或登记渠道
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateChannelRequest'
+      responses:
+        '201':
+          description: 开通或登记后的映射与渠道
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChannelWorkspace'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 已存在映射或渠道冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '503':
+          description: Chatwoot 不可用或开通失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /channels/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    patch:
+      operationId: updateChannel
+      summary: 修改渠道
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateChannelRequest'
+      responses:
+        '200':
+          description: 更新后的渠道
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Channel'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -518,6 +625,86 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    Channel:
+      type: object
+      required: [id, workspaceId, inboxId, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        inboxId:
+          type: string
+        displayName:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [active, disabled]
+        defaultAgentId:
+          type: [string, 'null']
+          format: uuid
+    ChannelMapping:
+      type: object
+      required: [id, workspaceId, status, provisioningStep]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        accountId:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [provisioning, active, sync_failed, unavailable, disabled]
+        provisioningStep:
+          type: string
+          enum: [account, user, account_user, inbox, webhook, done]
+        failedStep:
+          type: [string, 'null']
+        lastError:
+          type: [string, 'null']
+        nextRetryAt:
+          type: [string, 'null']
+          format: date-time
+    ChannelWorkspace:
+      type: object
+      required: [mapping, channels]
+      properties:
+        mapping:
+          oneOf:
+            - $ref: '#/components/schemas/ChannelMapping'
+            - type: 'null'
+        channels:
+          type: array
+          items:
+            $ref: '#/components/schemas/Channel'
+    CreateChannelRequest:
+      type: object
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [provision, register]
+        account_id:
+          type: string
+        inbox_id:
+          type: string
+        display_name:
+          type: string
+        inbox_name:
+          type: string
+    UpdateChannelRequest:
+      type: object
+      properties:
+        display_name:
+          type: string
+        status:
+          type: string
+          enum: [active, disabled]
     ApiMeta:
       type: object
       required: [request_id]

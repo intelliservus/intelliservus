@@ -26,7 +26,8 @@ PASSWORD = "correct-horse-battery"
 Call = Callable[..., Awaitable[Response]]
 
 TRUNCATE_SQL = """
-TRUNCATE integration.message_processing_records, support.messages, support.conversations,
+TRUNCATE integration.secrets, support.channels, support.chatwoot_mappings,
+         integration.message_processing_records, support.messages, support.conversations,
          support.support_events, integration.outbox_events, integration.webhook_deliveries,
          audit.audit_logs, iam.refresh_tokens, iam.memberships, iam.role_permissions,
          iam.roles, tenant.workspaces, tenant.tenants, iam.users

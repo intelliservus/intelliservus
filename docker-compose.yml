@@ -58,6 +58,10 @@ services:
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8080}
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
       - CHATWOOT_WEBHOOK_SECRETS=${CHATWOOT_WEBHOOK_SECRETS:-}
+      - CHATWOOT_BASE_URL=${CHATWOOT_BASE_URL:-}
+      - CHATWOOT_PLATFORM_TOKEN=${CHATWOOT_PLATFORM_TOKEN:-}
+      - CHATWOOT_WEBHOOK_URL=${CHATWOOT_WEBHOOK_URL:-}
+      - SECRET_ENCRYPTION_KEY=${SECRET_ENCRYPTION_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,6 +98,10 @@ services:
       - JWT_SECRET=${JWT_SECRET:-local-development-jwt-secret-change-me-32chars}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8080}
       - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - CHATWOOT_BASE_URL=${CHATWOOT_BASE_URL:-}
+      - CHATWOOT_PLATFORM_TOKEN=${CHATWOOT_PLATFORM_TOKEN:-}
+      - CHATWOOT_WEBHOOK_URL=${CHATWOOT_WEBHOOK_URL:-}
+      - SECRET_ENCRYPTION_KEY=${SECRET_ENCRYPTION_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

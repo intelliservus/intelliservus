@@ -12,7 +12,9 @@ from psycopg_pool import AsyncConnectionPool
 from ...common.config import Settings
 from ...common.errors import AppError
 from ...common.logging import JsonLogger
-from ...database.transaction import ingress_context
+from ...database.transaction import ingress_context, tenant_context
+from ..channel_mapping.repositories import SECRET_SCOPE_WEBHOOK, SecretsRepository
+from ..channel_mapping.secrets import SecretStore, SecretStoreError
 from ..support_adapter.events import delivery_key, project_event, provider_created_at
 from ..support_adapter.repositories import (
     OutboxRepository,
@@ -44,14 +46,16 @@ class IngressService:
         self._settings = settings
         self._logger = logger
         self._clock = clock
+        self._secret_store = SecretStore.from_config(settings.secret_encryption_key)
 
     async def receive(
         self, *, raw: bytes, headers: Mapping[str, str], trace_id: str
     ) -> ReceiveResult:
         self._verify_timestamp(headers)
-        self._verify_signature(headers, raw)
-
+        # 解析只用于取 account id 选择密钥；原始字节仍用于 HMAC 与后续处理。
         payload = self._parse(raw)
+        await self._verify_signature(headers, raw, payload)
+
         event_type = payload.get("event")
         account = payload.get("account")
         if not isinstance(event_type, str) or not event_type:
@@ -116,20 +120,53 @@ class IngressService:
         if abs(self._clock() - sent_at) > self._settings.webhook_timestamp_tolerance_seconds:
             self._reject("WEBHOOK_TIMESTAMP_INVALID", "timestamp outside tolerance window")
 
-    def _verify_signature(self, headers: Mapping[str, str], raw: bytes) -> None:
+    async def _verify_signature(
+        self,
+        headers: Mapping[str, str],
+        raw: bytes,
+        payload: dict[str, Any],
+    ) -> None:
         provided = headers.get("x-chatwoot-signature")
         if not provided:
             self._reject("WEBHOOK_SIGNATURE_INVALID", "missing X-Chatwoot-Signature")
         timestamp = headers.get("x-chatwoot-timestamp", "")
-        if not self._settings.webhook_secrets:
-            self._reject("WEBHOOK_SIGNATURE_INVALID", "no webhook secret configured")
+
+        secrets = list(self._settings.webhook_secrets)
         if not signature_is_valid(
-            self._settings.webhook_secrets,
-            timestamp=timestamp,
-            body=raw,
-            provided=provided,
+            secrets, timestamp=timestamp, body=raw, provided=provided
         ):
-            self._reject("WEBHOOK_SIGNATURE_INVALID", "signature mismatch")
+            secrets = await self._account_secrets(payload)
+            if not signature_is_valid(
+                secrets, timestamp=timestamp, body=raw, provided=provided
+            ):
+                self._reject("WEBHOOK_SIGNATURE_INVALID", "signature mismatch")
+
+    async def _account_secrets(self, payload: dict[str, Any]) -> list[str]:
+        account = payload.get("account")
+        if not isinstance(account, dict) or account.get("id") is None:
+            return []
+        if self._secret_store is None:
+            return []
+        ref_key = str(account["id"])
+        async with tenant_context(self._pool, None) as conn:
+            record = await SecretsRepository(conn).get(SECRET_SCOPE_WEBHOOK, ref_key)
+        if record is None:
+            return []
+        secrets: list[str] = []
+        for ciphertext in (record.ciphertext, record.previous_ciphertext):
+            if ciphertext is None:
+                continue
+            try:
+                secrets.append(
+                    self._secret_store.decrypt(
+                        scope=SECRET_SCOPE_WEBHOOK,
+                        ref_key=ref_key,
+                        ciphertext=ciphertext,
+                    )
+                )
+            except SecretStoreError:
+                continue
+        return secrets
 
     def _parse(self, raw: bytes) -> dict[str, Any]:
         try:
