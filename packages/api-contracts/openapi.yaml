@@ -1234,6 +1234,26 @@ components:
           items:
             type: string
             format: uuid
+    RunCitation:
+      type: object
+      required: [index, chunkId, documentVersionId]
+      properties:
+        index:
+          type: integer
+        chunkId:
+          type: string
+          format: uuid
+        documentVersionId:
+          type: string
+          format: uuid
+        headingPath:
+          type: [string, 'null']
+        pageNo:
+          type: [integer, 'null']
+        snippet:
+          type: string
+        score:
+          type: number
     AgentRun:
       type: object
       required:
@@ -1279,6 +1299,13 @@ components:
           type: boolean
         truncatedMessages:
           type: integer
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RunCitation'
+        retrieval:
+          type: object
+          additionalProperties: true
         startedAt:
           type: [string, 'null']
           format: date-time

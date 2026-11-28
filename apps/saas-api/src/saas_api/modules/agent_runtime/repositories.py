@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from ...database.repository import Repository
 
@@ -29,6 +30,8 @@ class AgentRunRecord:
     trace_id: str
     context_truncated: bool
     truncated_messages: int
+    citations: list[dict[str, Any]]
+    retrieval: dict[str, Any]
     started_at: datetime | None
     finished_at: datetime | None
 
@@ -50,6 +53,8 @@ class AgentRunRecord:
             "traceId": self.trace_id,
             "contextTruncated": self.context_truncated,
             "truncatedMessages": self.truncated_messages,
+            "citations": self.citations,
+            "retrieval": self.retrieval,
             "startedAt": self.started_at.isoformat() if self.started_at else None,
             "finishedAt": self.finished_at.isoformat() if self.finished_at else None,
         }
@@ -112,6 +117,8 @@ class AgentRunsRepository(Repository):
         output_tokens: int | None,
         context_truncated: bool,
         truncated_messages: int,
+        citations: list[dict[str, Any]],
+        retrieval: dict[str, Any],
     ) -> None:
         await self.conn.execute(
             """
@@ -124,6 +131,8 @@ class AgentRunsRepository(Repository):
                    output_tokens = %s,
                    context_truncated = %s,
                    truncated_messages = %s,
+                   citations = %s,
+                   retrieval = %s,
                    finished_at = now(),
                    updated_at = now()
              WHERE id = %s
@@ -135,6 +144,8 @@ class AgentRunsRepository(Repository):
                 output_tokens,
                 context_truncated,
                 truncated_messages,
+                Jsonb(citations),
+                Jsonb(retrieval),
                 run_id,
             ],
         )
@@ -146,6 +157,8 @@ class AgentRunsRepository(Repository):
         error_code: str,
         context_truncated: bool,
         truncated_messages: int,
+        citations: list[dict[str, Any]] | None = None,
+        retrieval: dict[str, Any] | None = None,
     ) -> None:
         await self.conn.execute(
             """
@@ -155,11 +168,20 @@ class AgentRunsRepository(Repository):
                    error_code = %s,
                    context_truncated = %s,
                    truncated_messages = %s,
+                   citations = COALESCE(%s, citations),
+                   retrieval = COALESCE(%s, retrieval),
                    finished_at = now(),
                    updated_at = now()
              WHERE id = %s
             """,
-            [error_code, context_truncated, truncated_messages, run_id],
+            [
+                error_code,
+                context_truncated,
+                truncated_messages,
+                None if citations is None else Jsonb(citations),
+                None if retrieval is None else Jsonb(retrieval),
+                run_id,
+            ],
         )
 
     async def find_by_input(
@@ -172,7 +194,7 @@ class AgentRunsRepository(Repository):
                        input_message_id, agent_id, agent_version_id, state,
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
-                       started_at, finished_at
+                       citations, retrieval, started_at, finished_at
                   FROM agent.agent_runs
                  WHERE input_message_id = %s AND agent_version_id = %s
                 """,
@@ -189,7 +211,7 @@ class AgentRunsRepository(Repository):
                        input_message_id, agent_id, agent_version_id, state,
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
-                       started_at, finished_at
+                       citations, retrieval, started_at, finished_at
                   FROM agent.agent_runs WHERE id = %s
                 """,
                 [run_id],
@@ -217,6 +239,8 @@ def _run(row: dict[str, Any]) -> AgentRunRecord:
         trace_id=str(row["trace_id"]),
         context_truncated=bool(row["context_truncated"]),
         truncated_messages=int(row["truncated_messages"]),
+        citations=list(row["citations"] or []),
+        retrieval=dict(row["retrieval"] or {}),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
     )

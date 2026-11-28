@@ -82,6 +82,8 @@ openspec list --specs        # 查看现行能力规格
 
 A0 运行时需要 `MODEL_PROVIDER`、`MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`、`MODEL_TIMEOUT_SECONDS`；无凭据时 Run 以 `MODEL_UNAVAILABLE` 失败，不发起网络请求。
 
+知识检索参数（候选 40、RRF k=60、top-8、相似度阈值 0.35）是代码常量，按评测校准后再配置化。
+
 知识摄取需要 `S3_ENDPOINT`、`S3_BUCKET`、`S3_*` 与 `EMBEDDING_*`；本地/CI 的 S3 由 `adobe/s3mock` 提供（生产指向 MinIO/S3），`EMBEDDING_BASE_URL` 为空时使用确定性本地实现。平台库使用 pgvector 镜像（ADR-008）。
 
 ## 6. OpenSpec 约定

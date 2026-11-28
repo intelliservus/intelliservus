@@ -14,10 +14,12 @@ class RuntimeState(TypedDict, total=False):
     model: dict[str, Any]
     fallback_model: str
     history: list[HistoryMessage]
+    sources: list[dict[str, Any]]
     system: str
     prompt: str
     truncated: bool
     truncated_messages: int
+    sources_used: int
     output_draft: str | None
     error_code: str | None
     model_name: str
@@ -42,12 +44,14 @@ def _prepare(state: RuntimeState) -> dict[str, Any]:
         instructions=state.get("instructions", ""),
         sop=state.get("sop"),
         history=state.get("history", []),
+        sources=state.get("sources", []),
     )
     return {
         "system": context.system,
         "prompt": context.prompt,
         "truncated": context.truncated,
         "truncated_messages": context.truncated_messages,
+        "sources_used": context.sources_used,
     }
 
 

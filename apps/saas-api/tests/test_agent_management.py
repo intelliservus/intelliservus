@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from typing import Any
+from uuid import uuid4
 
 import psycopg
 import pytest
@@ -12,6 +14,7 @@ from support import (
     execute,
     fetch_all,
     fetch_one,
+    insert_returning,
     login_tenant_member,
 )
 
@@ -298,3 +301,109 @@ async def test_cross_tenant_agent_is_not_found(
     response = await db_call("GET", AGENT_PATH.format(agent["id"]), headers=auth(other_token))
 
     assert response.status_code == 404
+
+
+async def seed_kb_version_id(
+    admin_pool: AsyncConnectionPool, tenant: dict[str, Any]
+) -> str:
+    kb_id = await insert_returning(
+        admin_pool,
+        "INSERT INTO knowledge.knowledge_bases (tenant_id, workspace_id, name) "
+        "VALUES (%s, %s, %s) RETURNING id",
+        [tenant["tenant_id"], tenant["workspace_ids"][0], f"KB-{uuid4()}"],
+    )
+    document_id = await insert_returning(
+        admin_pool,
+        "INSERT INTO knowledge.documents "
+        "(tenant_id, workspace_id, knowledge_base_id, name, source_type) "
+        "VALUES (%s, %s, %s, 'd.txt', 'file') RETURNING id",
+        [tenant["tenant_id"], tenant["workspace_ids"][0], kb_id],
+    )
+    version_id = await insert_returning(
+        admin_pool,
+        "INSERT INTO knowledge.document_versions "
+        "(document_id, tenant_id, workspace_id, knowledge_base_id, version_no, "
+        " checksum, storage_key, parser, status) "
+        "VALUES (%s, %s, %s, %s, 1, 'sha256:x', 'k', 'text', 'ready') RETURNING id",
+        [document_id, tenant["tenant_id"], tenant["workspace_ids"][0], kb_id],
+    )
+    snapshot = {
+        "documents": [{"documentId": str(document_id), "versionId": str(version_id),
+                       "versionNo": 1, "checksum": "sha256:x"}]
+    }
+    return str(
+        await insert_returning(
+            admin_pool,
+            "INSERT INTO knowledge.knowledge_base_versions "
+            "(knowledge_base_id, tenant_id, workspace_id, version_no, snapshot_json) "
+            "VALUES (%s, %s, %s, 1, %s::jsonb) RETURNING id",
+            [
+                kb_id,
+                tenant["tenant_id"],
+                tenant["workspace_ids"][0],
+                json.dumps(snapshot),
+            ],
+        )
+    )
+
+
+async def test_version_binding_to_published_knowledge(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+) -> None:
+    tenant, token = await setup_tenant(db_call, admin_pool, password_hash)
+    agent = (await create_agent(db_call, token, tenant["workspace_ids"][0])).json()["data"]
+    kb_version_id = await seed_kb_version_id(admin_pool, tenant)
+    await patch_agent(
+        db_call, token, agent["id"],
+        {"instructions": "x", "knowledge_base_version_id": kb_version_id},
+    )
+
+    response = await create_version(db_call, token, agent["id"])
+
+    assert response.status_code == 201
+    assert response.json()["data"]["snapshot"]["knowledge_base_version_id"] == kb_version_id
+
+
+async def test_version_rejects_unknown_knowledge_version(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+) -> None:
+    tenant, token = await setup_tenant(db_call, admin_pool, password_hash)
+    agent = (await create_agent(db_call, token, tenant["workspace_ids"][0])).json()["data"]
+    await patch_agent(
+        db_call, token, agent["id"],
+        {"instructions": "x", "knowledge_base_version_id": str(uuid4())},
+    )
+
+    response = await create_version(db_call, token, agent["id"])
+
+    assert response.status_code == 400
+
+
+async def test_version_rejects_foreign_knowledge_version(
+    db_call: Any,
+    admin_pool: AsyncConnectionPool,
+    password_hash: str,
+    clean_db: None,
+) -> None:
+    owner, _ = await setup_tenant(
+        db_call, admin_pool, password_hash, name="KB Owner", email="kb-owner@test.local"
+    )
+    tenant, token = await setup_tenant(
+        db_call, admin_pool, password_hash, name="KB Other", email="kb-other@test.local"
+    )
+    foreign_kb_version = await seed_kb_version_id(admin_pool, owner)
+    agent = (await create_agent(db_call, token, tenant["workspace_ids"][0])).json()["data"]
+    await patch_agent(
+        db_call, token, agent["id"],
+        {"instructions": "x", "knowledge_base_version_id": foreign_kb_version},
+    )
+
+    response = await create_version(db_call, token, agent["id"])
+
+    assert response.status_code == 400

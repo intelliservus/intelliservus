@@ -24,6 +24,8 @@ services:
   postgres:
     # pgvector 0.8.7 / PostgreSQL 16：知识库向量检索（ADR-008）。
     image: pgvector/pgvector:0.8.7-pg16-bookworm
+    # HNSW 索引构建需要较大的共享内存（Docker 默认 /dev/shm 仅 64MB）。
+    shm_size: '512mb'
     environment:
       - POSTGRES_USER=${PLATFORM_DB_USER:-platform}
       - POSTGRES_PASSWORD=${PLATFORM_DB_PASSWORD:-platform}

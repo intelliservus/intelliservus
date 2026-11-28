@@ -507,6 +507,17 @@ export interface components {
         PublishKnowledgeBaseRequest: {
             document_version_ids?: string[] | null;
         };
+        RunCitation: {
+            index: number;
+            /** Format: uuid */
+            chunkId: string;
+            /** Format: uuid */
+            documentVersionId: string;
+            headingPath?: string | null;
+            pageNo?: number | null;
+            snippet?: string;
+            score?: number;
+        };
         AgentRun: {
             /** Format: uuid */
             id: string;
@@ -532,6 +543,10 @@ export interface components {
             traceId?: string;
             contextTruncated?: boolean;
             truncatedMessages?: number;
+            citations?: components["schemas"]["RunCitation"][];
+            retrieval?: {
+                [key: string]: unknown;
+            };
             /** Format: date-time */
             startedAt?: string | null;
             /** Format: date-time */

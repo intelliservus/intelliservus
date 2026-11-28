@@ -37,6 +37,7 @@ class UpdateAgentRequest(BaseModel):
     autonomy: Literal["A0", "A1", "A2"] | None = None
     handoff_policy: HandoffPolicy | None = None
     status: Literal["active", "archived"] | None = None
+    knowledge_base_version_id: uuid.UUID | None = None
 
 
 class VersionRequest(BaseModel):

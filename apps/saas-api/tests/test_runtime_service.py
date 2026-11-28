@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 from psycopg_pool import AsyncConnectionPool
+from test_knowledge_retrieval import seed_kb_version
 
 from saas_api.common.config import Settings
 from saas_api.common.logging import JsonLogger
@@ -52,8 +53,12 @@ async def seed_agent(
     name: str = "Support",
     instructions: str = "你是客服",
     publish: bool = True,
+    kb_version_id: str | None = None,
 ) -> dict[str, Any]:
-    snapshot = normalize({"instructions": instructions})
+    draft: dict[str, Any] = {"instructions": instructions}
+    if kb_version_id:
+        draft["knowledge_base_version_id"] = kb_version_id
+    snapshot = normalize(draft)
     async with admin_pool.connection() as conn:
         async with conn.transaction():
             agent = await AgentsRepository(conn).create(
@@ -76,7 +81,12 @@ async def seed_agent(
     return {"agent_id": agent.id, "version_id": version.id}
 
 
-async def seed_conversation(admin_pool: AsyncConnectionPool, tenant: dict[str, Any]) -> str:
+async def seed_conversation(
+    admin_pool: AsyncConnectionPool,
+    tenant: dict[str, Any],
+    *,
+    messages: list[tuple[str, str]] | None = None,
+) -> str:
     conversation_id = await insert_returning(
         admin_pool,
         """
@@ -85,7 +95,7 @@ async def seed_conversation(admin_pool: AsyncConnectionPool, tenant: dict[str, A
         """,
         [tenant["tenant_id"], tenant["workspace_ids"][0]],
     )
-    messages = [("incoming", "你好"), ("outgoing", "您好"), ("incoming", "查一下订单")]
+    messages = messages or [("incoming", "你好"), ("outgoing", "您好"), ("incoming", "查一下订单")]
     for index, (direction, content) in enumerate(messages):
         delivery_id = await insert_returning(
             admin_pool,
@@ -305,3 +315,72 @@ async def test_agent_without_published_version_is_skipped(
 
     assert outcome == "skipped"
     assert await fetch_all(admin_pool, "SELECT 1 FROM agent.agent_runs") == []
+
+
+async def test_run_uses_retrieval_and_records_citations(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    password_hash: str,
+    clean_db: None,
+) -> None:
+    tenant = await create_tenant(admin_pool, "RAG Tenant", suffixes=("a",))
+    seeded = await seed_kb_version(
+        admin_pool,
+        tenant,
+        contents=["订单 A-100 已发货", "退货需在 7 天内"],
+        settings=settings,
+    )
+    agent = await seed_agent(admin_pool, tenant, kb_version_id=seeded["kb_version_id"])
+    conversation_id = await seed_conversation(
+        admin_pool,
+        tenant,
+        messages=[("incoming", "订单 A-100 已发货")],
+    )
+    model = FakeModel()
+
+    outcome = await build_service(app_pool, settings, model).handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+
+    assert outcome == "succeeded"
+    run = await fetch_one(
+        admin_pool, "SELECT citations, retrieval FROM agent.agent_runs"
+    )
+    assert run is not None
+    assert len(run["citations"]) >= 1
+    citation = run["citations"][0]
+    assert citation["chunkId"] == seeded["chunk_ids"][0]
+    assert citation["documentVersionId"] == seeded["version_id"]
+    assert run["retrieval"]["empty"] is False
+    assert "<knowledge_sources>" in model.requests[0].prompt
+    assert "[来源 1]" in model.requests[0].prompt
+
+
+async def test_run_without_evidence_marks_retrieval_empty(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    password_hash: str,
+    clean_db: None,
+) -> None:
+    tenant = await create_tenant(admin_pool, "RAG Empty", suffixes=("a",))
+    seeded = await seed_kb_version(
+        admin_pool, tenant, contents=["订单 A-100 已发货"], settings=settings
+    )
+    agent = await seed_agent(admin_pool, tenant, kb_version_id=seeded["kb_version_id"])
+    conversation_id = await seed_conversation(
+        admin_pool, tenant, messages=[("incoming", "zzzz-unrelated-query-zzzz")]
+    )
+
+    outcome = await build_service(app_pool, settings, FakeModel()).handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+
+    assert outcome == "succeeded"
+    run = await fetch_one(
+        admin_pool, "SELECT citations, retrieval FROM agent.agent_runs"
+    )
+    assert run is not None
+    assert run["citations"] == []
+    assert run["retrieval"]["empty"] is True

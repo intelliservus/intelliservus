@@ -10,6 +10,7 @@ from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
 from ..agent_management.repositories import AgentsRepository, AgentVersionsRepository
 from ..auth.principal import AuthenticatedUser
+from ..knowledge.retrieval import RetrievalService
 from ..support_adapter.repositories import OutboxEvent
 from ..support_adapter.service import ProcessingError
 from .context import load_history
@@ -26,11 +27,13 @@ class AgentRunService:
         logger: JsonLogger,
         *,
         model_client: ModelClient | None = None,
+        retrieval_service: RetrievalService | None = None,
     ) -> None:
         self._pool = pool
         self._settings = settings
         self._logger = logger
         self._model_client = model_client
+        self._retrieval = retrieval_service
         self._graph: Any = None
         if model_client is not None:
             self._graph = build_graph(model_client)
@@ -100,6 +103,23 @@ class AgentRunService:
             history = await load_history(conn, str(conversation_id))
 
         snapshot = version.snapshot
+        sources: list[dict[str, Any]] = []
+        retrieval_meta: dict[str, Any] = {}
+        kb_version_id = snapshot.get("knowledge_base_version_id")
+        query = next(
+            (message.content for message in reversed(history) if message.direction == "inbound"),
+            None,
+        )
+        if kb_version_id and query:
+            retrieved = await self._retrieval_for().retrieve(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id or agent.workspace_id,
+                knowledge_base_version_id=str(kb_version_id),
+                query=query,
+            )
+            sources = [citation.to_dict() for citation in retrieved.citations]
+            retrieval_meta = retrieved.meta
+
         result = await self._graph_for().ainvoke(
             {
                 "instructions": str(snapshot.get("instructions") or ""),
@@ -107,6 +127,7 @@ class AgentRunService:
                 "model": snapshot.get("model") or {},
                 "fallback_model": self._settings.model_name,
                 "history": history,
+                "sources": sources,
             }
         )
 
@@ -123,6 +144,8 @@ class AgentRunService:
                     error_code=str(error_code or "MODEL_UNAVAILABLE"),
                     context_truncated=truncated,
                     truncated_messages=truncated_messages,
+                    citations=sources,
+                    retrieval=retrieval_meta,
                 )
                 outcome = "failed"
             else:
@@ -134,6 +157,8 @@ class AgentRunService:
                     output_tokens=int(result.get("output_tokens", 0)),
                     context_truncated=truncated,
                     truncated_messages=truncated_messages,
+                    citations=sources,
+                    retrieval=retrieval_meta,
                 )
                 outcome = "succeeded"
 
@@ -158,6 +183,11 @@ class AgentRunService:
         if run is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
+
+    def _retrieval_for(self) -> RetrievalService:
+        if self._retrieval is None:
+            self._retrieval = RetrievalService(self._pool, self._settings)
+        return self._retrieval
 
     def _graph_for(self) -> Any:
         if self._graph is None:

@@ -463,6 +463,26 @@ class ChunksRepository(Repository):
 
 
 class KnowledgeBaseVersionsRepository(Repository):
+    async def find_snapshot(self, version_id: str) -> dict[str, Any] | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, knowledge_base_id, workspace_id, version_no, snapshot_json
+                  FROM knowledge.knowledge_base_versions WHERE id = %s
+                """,
+                [version_id],
+            )
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        return {
+            "id": str(row["id"]),
+            "knowledgeBaseId": str(row["knowledge_base_id"]),
+            "workspaceId": str(row["workspace_id"]),
+            "versionNo": int(row["version_no"]),
+            "snapshot": dict(row["snapshot_json"] or {}),
+        }
+
     async def publish(
         self,
         *,

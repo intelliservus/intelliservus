@@ -9,6 +9,7 @@ from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
 from ..audit.service import AuditService
 from ..auth.principal import AuthenticatedUser
+from ..knowledge.repositories import KnowledgeBaseVersionsRepository
 from ..tenant.repositories import WorkspacesRepository
 from .dto import CreateAgentRequest, UpdateAgentRequest
 from .repositories import (
@@ -66,7 +67,7 @@ class AgentService:
         self, principal: AuthenticatedUser, agent_id: str, body: UpdateAgentRequest
     ) -> dict[str, Any]:
         agent = await self._load_agent(principal, agent_id)
-        changes = body.model_dump(exclude_unset=True)
+        changes = body.model_dump(exclude_unset=True, mode="json")
         status = changes.pop("status", None)
 
         if changes:
@@ -110,6 +111,15 @@ class AgentService:
                 snapshot = normalize(locked.draft_snapshot)
             except SnapshotError as exc:
                 raise AppError(400, "PARAM_INVALID", str(exc)) from exc
+            kb_version_id = snapshot.get("knowledge_base_version_id")
+            if kb_version_id:
+                kb_version = await KnowledgeBaseVersionsRepository(conn).find_snapshot(
+                    str(kb_version_id)
+                )
+                if kb_version is None or kb_version["workspaceId"] != locked.workspace_id:
+                    raise AppError(
+                        400, "PARAM_INVALID", "knowledge base version is not published here"
+                    )
             versions = AgentVersionsRepository(conn)
             version = await versions.create(
                 agent_id=locked.id,

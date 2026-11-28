@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 from uuid import uuid4
 
@@ -37,8 +38,10 @@ async def seed_run(
         """
         INSERT INTO agent.agent_runs
           (id, tenant_id, workspace_id, conversation_id, input_message_id,
-           agent_id, agent_version_id, state, output_draft, model, trace_id)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, 'succeeded', '建议回复', 'fake', 'trace-1')
+           agent_id, agent_version_id, state, output_draft, model, trace_id,
+           citations, retrieval)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, 'succeeded', '建议回复', 'fake', 'trace-1',
+                %s::jsonb, %s::jsonb)
         """,
         [
             run_id,
@@ -48,6 +51,20 @@ async def seed_run(
             str(uuid4()),
             agent_id,
             version_id,
+            json.dumps(
+                [
+                    {
+                        "index": 1,
+                        "chunkId": str(uuid4()),
+                        "documentVersionId": str(uuid4()),
+                        "headingPath": "Section",
+                        "pageNo": 1,
+                        "snippet": "片段",
+                        "score": 0.5,
+                    }
+                ]
+            ),
+            json.dumps({"empty": False, "vectorCandidates": 3}),
         ],
     )
     return run_id
@@ -72,6 +89,9 @@ async def test_get_run_returns_detail(
     assert data["state"] == "succeeded"
     assert data["outputDraft"] == "建议回复"
     assert data["traceId"] == "trace-1"
+    assert len(data["citations"]) == 1
+    assert data["citations"][0]["headingPath"] == "Section"
+    assert data["retrieval"]["empty"] is False
 
 
 async def test_agent_role_can_read_runs(

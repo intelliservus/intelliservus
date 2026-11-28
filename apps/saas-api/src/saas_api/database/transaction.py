@@ -25,6 +25,25 @@ async def ingress_context(
 
 
 @asynccontextmanager
+async def retrieval_context(
+    pool: AsyncConnectionPool,
+    tenant_id: str,
+) -> AsyncIterator[AsyncConnection[Any]]:
+    """检索事务上下文：BYPASSRLS 角色，使 % / <=> 算子可以走索引。
+
+    该角色只有 chunks 与 knowledge_base_versions 的 SELECT 权限；调用方必须
+    在 SQL 中显式带上 tenant_id / workspace_id / document_version_id 过滤。
+    """
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            await conn.execute("SET LOCAL ROLE saas_retrieval")
+            await conn.execute(
+                "SELECT set_config('app.tenant_id', %s, true)", [tenant_id]
+            )
+            yield conn
+
+
+@asynccontextmanager
 async def tenant_context(
     pool: AsyncConnectionPool,
     tenant_id: str | None,
