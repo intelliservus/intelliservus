@@ -34,6 +34,8 @@ class Settings(BaseModel):
     chatwoot_service_email_domain: str = "service.intelliservus.local"
     secret_encryption_key: str = ""
     model_provider: str = "anthropic"
+    model_max_retries: int = 2
+    model_pricing_json: str = "{}"
     model_base_url: str = "https://api.anthropic.com"
     model_api_key: str = ""
     model_name: str = "claude-sonnet-5-5"
@@ -43,7 +45,9 @@ class Settings(BaseModel):
     s3_access_key: str = ""
     s3_secret_key: str = ""
     s3_region: str = "us-east-1"
+    embedding_provider: str = ""
     embedding_base_url: str = ""
+    embedding_timeout_seconds: int = 30
     embedding_model: str = "bge-m3"
     embedding_api_key: str = ""
     embedding_dimensions: int = 1024
@@ -136,6 +140,9 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         ),
         secret_encryption_key=secret_encryption_key,
         model_provider=source.get("MODEL_PROVIDER", "anthropic"),
+        model_max_retries=_positive_int(source, "MODEL_MAX_RETRIES", 2, problems),
+        model_pricing_json=source.get("MODEL_PRICING_JSON", "{}"),
+        embedding_provider=source.get("EMBEDDING_PROVIDER", ""),
         model_base_url=source.get("MODEL_BASE_URL", "https://api.anthropic.com"),
         model_api_key=source.get("MODEL_API_KEY", "").strip(),
         model_name=source.get("MODEL_NAME", "claude-sonnet-5-5"),
@@ -146,6 +153,9 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         s3_secret_key=source.get("S3_SECRET_KEY", ""),
         s3_region=source.get("S3_REGION", "us-east-1"),
         embedding_base_url=source.get("EMBEDDING_BASE_URL", "").strip(),
+        embedding_timeout_seconds=_positive_int(
+            source, "EMBEDDING_TIMEOUT_SECONDS", 30, problems
+        ),
         embedding_model=source.get("EMBEDDING_MODEL", "bge-m3"),
         embedding_api_key=source.get("EMBEDDING_API_KEY", "").strip(),
         embedding_dimensions=_positive_int(source, "EMBEDDING_DIMENSIONS", 1024, problems),

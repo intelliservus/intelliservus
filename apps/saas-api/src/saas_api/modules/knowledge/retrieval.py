@@ -8,8 +8,11 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.config import Settings
+from ...common.logging import JsonLogger
 from ...database.transaction import retrieval_context
-from .embedding import EmbeddingClient, HashEmbeddingClient, HttpEmbeddingClient
+from ..model_gateway.gateway import ModelGateway
+from ..model_gateway.usage import UsageContext
+from .embedding import EmbeddingClient
 from .repositories import KnowledgeBaseVersionsRepository
 
 VECTOR_CANDIDATES = 40
@@ -56,6 +59,7 @@ class RetrievalService:
         settings: Settings,
         *,
         embedding_client: EmbeddingClient | None = None,
+        gateway: ModelGateway | None = None,
         vector_candidates: int = VECTOR_CANDIDATES,
         keyword_candidates: int = KEYWORD_CANDIDATES,
         threshold: float = SIMILARITY_THRESHOLD,
@@ -63,6 +67,7 @@ class RetrievalService:
         self._pool = pool
         self._settings = settings
         self._embedding = embedding_client
+        self._gateway = gateway
         self._vector_candidates = vector_candidates
         self._keyword_candidates = keyword_candidates
         self._threshold = threshold
@@ -102,7 +107,7 @@ class RetrievalService:
         if not version_ids:
             return RetrievalResult([], True, empty_meta)
 
-        vector = (await self._embedding_client().embed([query]))[0]
+        vector = await self._query_vector(query, tenant_id=tenant_id, workspace_id=workspace_id)
         vector_literal = "[" + ",".join(f"{value:.6f}" for value in vector) + "]"
 
         async with retrieval_context(self._pool, tenant_id) as conn:
@@ -149,20 +154,20 @@ class RetrievalService:
         }
         return RetrievalResult(citations, is_empty, meta)
 
-    def _embedding_client(self) -> EmbeddingClient:
-        if self._embedding is None:
-            if self._settings.embedding_base_url:
-                self._embedding = HttpEmbeddingClient(
-                    base_url=self._settings.embedding_base_url,
-                    model=self._settings.embedding_model,
-                    api_key=self._settings.embedding_api_key,
-                    dimensions=self._settings.embedding_dimensions,
-                )
-            else:
-                self._embedding = HashEmbeddingClient(
-                    dimensions=self._settings.embedding_dimensions
-                )
-        return self._embedding
+    async def _query_vector(
+        self, query: str, *, tenant_id: str, workspace_id: str
+    ) -> list[float]:
+        if self._embedding is not None:
+            return (await self._embedding.embed([query]))[0]
+        result = await self._gateway_for().embed(
+            [query], UsageContext(tenant_id=tenant_id, workspace_id=workspace_id)
+        )
+        return result.vectors[0]
+
+    def _gateway_for(self) -> ModelGateway:
+        if self._gateway is None:
+            self._gateway = ModelGateway(self._pool, self._settings, JsonLogger("knowledge"))
+        return self._gateway
 
 
 class _Fused:

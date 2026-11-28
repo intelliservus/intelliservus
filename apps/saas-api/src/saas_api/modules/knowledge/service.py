@@ -13,15 +13,13 @@ from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
 from ..auth.principal import AuthenticatedUser
+from ..model_gateway.gateway import ModelGateway
+from ..model_gateway.providers import ModelUnavailable
+from ..model_gateway.usage import UsageContext
 from ..support_adapter.repositories import OutboxEvent, OutboxRepository
 from ..support_adapter.service import ProcessingError
 from .chunking import chunk_document
-from .embedding import (
-    EmbeddingClient,
-    EmbeddingUnavailable,
-    HashEmbeddingClient,
-    HttpEmbeddingClient,
-)
+from .embedding import EmbeddingClient
 from .parsing import IngestError, parse_document, validate_file
 from .repositories import (
     ChunksRepository,
@@ -69,6 +67,7 @@ class KnowledgeService:
         *,
         object_store: ObjectStore | None = None,
         embedding_client: EmbeddingClient | None = None,
+        gateway: ModelGateway | None = None,
         url_transport: httpx.AsyncBaseTransport | None = None,
         parser_isolated: bool = True,
     ) -> None:
@@ -78,6 +77,7 @@ class KnowledgeService:
         self._store = object_store
         self._bucket_ready = object_store is not None and not hasattr(object_store, "ensure_bucket")
         self._embedding = embedding_client
+        self._gateway = gateway
         self._url_transport = url_transport
         self._parser_isolated = parser_isolated
 
@@ -342,8 +342,10 @@ class KnowledgeService:
             if not chunks:
                 raise IngestError("parse_failed", "document has no extractable text")
             await self._set_stage(tenant_id, job.id, "embed", 75)
-            vectors = await self._embedding_client().embed(
-                [chunk.content for chunk in chunks]
+            vectors = await self._embed_texts(
+                [chunk.content for chunk in chunks],
+                tenant_id=document.tenant_id,
+                workspace_id=document.workspace_id,
             )
             payload = [
                 {
@@ -367,7 +369,7 @@ class KnowledgeService:
         except IngestError as exc:
             await self._fail_job(tenant_id, job, str(exc), version)
             return f"failed:{exc.code}"
-        except EmbeddingUnavailable as exc:
+        except ModelUnavailable as exc:
             await self._fail_job(tenant_id, job, str(exc), version)
             raise ProcessingError(str(exc), permanent=False) from exc
         except ObjectStoreError as exc:
@@ -402,20 +404,20 @@ class KnowledgeService:
             self._bucket_ready = True
         return self._store
 
-    def _embedding_client(self) -> EmbeddingClient:
-        if self._embedding is None:
-            if self._settings.embedding_base_url:
-                self._embedding = HttpEmbeddingClient(
-                    base_url=self._settings.embedding_base_url,
-                    model=self._settings.embedding_model,
-                    api_key=self._settings.embedding_api_key,
-                    dimensions=self._settings.embedding_dimensions,
-                )
-            else:
-                self._embedding = HashEmbeddingClient(
-                    dimensions=self._settings.embedding_dimensions
-                )
-        return self._embedding
+    async def _embed_texts(
+        self, texts: list[str], *, tenant_id: str, workspace_id: str
+    ) -> list[list[float]]:
+        if self._embedding is not None:
+            return await self._embedding.embed(texts)
+        result = await self._gateway_for().embed(
+            texts, UsageContext(tenant_id=tenant_id, workspace_id=workspace_id)
+        )
+        return result.vectors
+
+    def _gateway_for(self) -> ModelGateway:
+        if self._gateway is None:
+            self._gateway = ModelGateway(self._pool, self._settings, self._logger)
+        return self._gateway
 
     async def _set_stage(self, tenant_id: str, job_id: str, stage: str, progress: int) -> None:
         async with tenant_context(self._pool, tenant_id) as conn:

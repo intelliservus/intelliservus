@@ -98,6 +98,10 @@ services:
       - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-}
+      - MODEL_PROVIDER=${MODEL_PROVIDER:-anthropic}
+      - MODEL_MAX_RETRIES=${MODEL_MAX_RETRIES:-2}
+      - MODEL_PRICING_JSON=${MODEL_PRICING_JSON:-{}}
     depends_on:
       postgres:
         condition: service_healthy
@@ -146,6 +150,10 @@ services:
       - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
       - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
+      - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-}
+      - MODEL_PROVIDER=${MODEL_PROVIDER:-anthropic}
+      - MODEL_MAX_RETRIES=${MODEL_MAX_RETRIES:-2}
+      - MODEL_PRICING_JSON=${MODEL_PRICING_JSON:-{}}
     depends_on:
       postgres:
         condition: service_healthy

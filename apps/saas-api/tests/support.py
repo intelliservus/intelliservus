@@ -26,7 +26,8 @@ PASSWORD = "correct-horse-battery"
 Call = Callable[..., Awaitable[Response]]
 
 TRUNCATE_SQL = """
-TRUNCATE knowledge.ingestion_jobs, knowledge.chunks, knowledge.document_versions,
+TRUNCATE analytics.usage_ledger, knowledge.ingestion_jobs, knowledge.chunks,
+         knowledge.document_versions,
          knowledge.documents, knowledge.knowledge_base_versions, knowledge.knowledge_bases,
          agent.agent_runs, agent.agent_versions, agent.agents,
          integration.secrets, support.channels, support.chatwoot_mappings,

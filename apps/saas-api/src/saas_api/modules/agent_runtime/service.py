@@ -11,11 +11,13 @@ from ...database.transaction import tenant_context
 from ..agent_management.repositories import AgentsRepository, AgentVersionsRepository
 from ..auth.principal import AuthenticatedUser
 from ..knowledge.retrieval import RetrievalService
+from ..model_gateway.gateway import ModelGateway
+from ..model_gateway.usage import UsageContext
 from ..support_adapter.repositories import OutboxEvent
 from ..support_adapter.service import ProcessingError
 from .context import load_history
 from .graph import build_graph
-from .model import AnthropicModelClient, ModelClient
+from .model import ModelClient, ModelRequest, ModelResult
 from .repositories import AgentRunsRepository
 
 
@@ -28,15 +30,14 @@ class AgentRunService:
         *,
         model_client: ModelClient | None = None,
         retrieval_service: RetrievalService | None = None,
+        gateway: ModelGateway | None = None,
     ) -> None:
         self._pool = pool
         self._settings = settings
         self._logger = logger
         self._model_client = model_client
         self._retrieval = retrieval_service
-        self._graph: Any = None
-        if model_client is not None:
-            self._graph = build_graph(model_client)
+        self._gateway = gateway
 
     async def handle_requested(self, event: OutboxEvent) -> str:
         payload = event.payload
@@ -120,7 +121,16 @@ class AgentRunService:
             sources = [citation.to_dict() for citation in retrieved.citations]
             retrieval_meta = retrieved.meta
 
-        result = await self._graph_for().ainvoke(
+        usage = UsageContext(
+            tenant_id=tenant_id,
+            workspace_id=workspace_id or agent.workspace_id,
+            agent_run_id=run_id,
+            agent_id=agent.id,
+            agent_version_id=version.id,
+            conversation_id=str(conversation_id),
+        )
+        client = self._client_for(usage)
+        result = await build_graph(client).ainvoke(
             {
                 "instructions": str(snapshot.get("instructions") or ""),
                 "sop": snapshot.get("sop"),
@@ -189,15 +199,15 @@ class AgentRunService:
             self._retrieval = RetrievalService(self._pool, self._settings)
         return self._retrieval
 
-    def _graph_for(self) -> Any:
-        if self._graph is None:
-            self._model_client = AnthropicModelClient(
-                base_url=self._settings.model_base_url,
-                api_key=self._settings.model_api_key,
-                timeout=float(self._settings.model_timeout_seconds),
-            )
-            self._graph = build_graph(self._model_client)
-        return self._graph
+    def _client_for(self, usage: UsageContext) -> ModelClient:
+        if self._model_client is not None:
+            return self._model_client
+        return _BoundChatClient(self._gateway_for(), usage)
+
+    def _gateway_for(self) -> ModelGateway:
+        if self._gateway is None:
+            self._gateway = ModelGateway(self._pool, self._settings, self._logger)
+        return self._gateway
 
 
 class AgentRunHandler:
@@ -212,3 +222,14 @@ class AgentRunHandler:
 
 def _optional_str(value: Any) -> str | None:
     return None if value is None else str(value)
+
+
+class _BoundChatClient:
+    """把网关绑定到一次 Run 的用量上下文，供图节点调用。"""
+
+    def __init__(self, gateway: ModelGateway, usage: UsageContext) -> None:
+        self._gateway = gateway
+        self._usage = usage
+
+    async def complete(self, request: ModelRequest) -> ModelResult:
+        return await self._gateway.chat(request, self._usage)
