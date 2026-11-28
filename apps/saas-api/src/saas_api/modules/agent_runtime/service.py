@@ -1,0 +1,184 @@
+from __future__ import annotations
+
+from typing import Any
+
+from psycopg_pool import AsyncConnectionPool
+
+from ...common.config import Settings
+from ...common.errors import AppError
+from ...common.logging import JsonLogger
+from ...database.transaction import tenant_context
+from ..agent_management.repositories import AgentsRepository, AgentVersionsRepository
+from ..auth.principal import AuthenticatedUser
+from ..support_adapter.repositories import OutboxEvent
+from ..support_adapter.service import ProcessingError
+from .context import load_history
+from .graph import build_graph
+from .model import AnthropicModelClient, ModelClient
+from .repositories import AgentRunsRepository
+
+
+class AgentRunService:
+    def __init__(
+        self,
+        pool: AsyncConnectionPool,
+        settings: Settings,
+        logger: JsonLogger,
+        *,
+        model_client: ModelClient | None = None,
+    ) -> None:
+        self._pool = pool
+        self._settings = settings
+        self._logger = logger
+        self._model_client = model_client
+        self._graph: Any = None
+        if model_client is not None:
+            self._graph = build_graph(model_client)
+
+    async def handle_requested(self, event: OutboxEvent) -> str:
+        payload = event.payload
+        tenant_id = event.tenant_id or str(payload.get("tenant_id") or "")
+        workspace_id = event.workspace_id or str(payload.get("workspace_id") or "")
+        conversation_id = payload.get("conversation_id")
+        message_id = payload.get("message_id")
+        agent_id = payload.get("agent_id")
+        if not tenant_id or not conversation_id or not message_id or not agent_id:
+            raise ProcessingError("agent.run.requested payload is incomplete", permanent=True)
+
+        async with tenant_context(self._pool, tenant_id) as conn:
+            agent = await AgentsRepository(conn).find_by_id(str(agent_id))
+            if (
+                agent is None
+                or agent.status != "active"
+                or agent.active_version_id is None
+            ):
+                self._logger.info(
+                    "AGENT_RUN_SKIPPED",
+                    "agent has no active version",
+                    None,
+                    agent_id=str(agent_id),
+                )
+                return "skipped"
+            version = await AgentVersionsRepository(conn).find_by_id(agent.active_version_id)
+            if version is None:
+                raise ProcessingError("agent version not found", permanent=True)
+            run_id = await AgentRunsRepository(conn).create_if_absent(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id or agent.workspace_id,
+                conversation_id=str(conversation_id),
+                channel_id=_optional_str(payload.get("channel_id")),
+                input_message_id=str(message_id),
+                agent_id=agent.id,
+                agent_version_id=version.id,
+                trace_id=event.trace_id,
+            )
+
+        if run_id is None:
+            # 唯一约束也承担崩溃恢复：终态才跳过，未完成则继续执行。
+            async with tenant_context(self._pool, tenant_id) as conn:
+                existing = await AgentRunsRepository(conn).find_by_input(
+                    str(message_id), version.id
+                )
+            if existing is None or existing.state in (
+                "succeeded",
+                "failed",
+                "cancelled",
+                "superseded",
+            ):
+                self._logger.info(
+                    "AGENT_RUN_DUPLICATE",
+                    "run already exists for this message and version",
+                    None,
+                    message_id=str(message_id),
+                    agent_version_id=version.id,
+                )
+                return "skipped"
+            run_id = existing.id
+
+        async with tenant_context(self._pool, tenant_id) as conn:
+            await AgentRunsRepository(conn).mark_running(run_id)
+            history = await load_history(conn, str(conversation_id))
+
+        snapshot = version.snapshot
+        result = await self._graph_for().ainvoke(
+            {
+                "instructions": str(snapshot.get("instructions") or ""),
+                "sop": snapshot.get("sop"),
+                "model": snapshot.get("model") or {},
+                "fallback_model": self._settings.model_name,
+                "history": history,
+            }
+        )
+
+        draft = result.get("output_draft")
+        error_code = result.get("error_code")
+        truncated = bool(result.get("truncated", False))
+        truncated_messages = int(result.get("truncated_messages", 0))
+
+        async with tenant_context(self._pool, tenant_id) as conn:
+            repo = AgentRunsRepository(conn)
+            if error_code or not draft:
+                await repo.mark_failed(
+                    run_id,
+                    error_code=str(error_code or "MODEL_UNAVAILABLE"),
+                    context_truncated=truncated,
+                    truncated_messages=truncated_messages,
+                )
+                outcome = "failed"
+            else:
+                await repo.mark_succeeded(
+                    run_id,
+                    output_draft=str(draft),
+                    model=_optional_str(result.get("model_name")),
+                    input_tokens=int(result.get("input_tokens", 0)),
+                    output_tokens=int(result.get("output_tokens", 0)),
+                    context_truncated=truncated,
+                    truncated_messages=truncated_messages,
+                )
+                outcome = "succeeded"
+
+        self._logger.info(
+            "AGENT_RUN_COMPLETED",
+            "agent run finished",
+            None,
+            run_id=run_id,
+            agent_version_id=version.id,
+            outcome=outcome,
+        )
+        return outcome
+
+    async def get_run(
+        self, principal: AuthenticatedUser, run_id: str
+    ) -> dict[str, Any]:
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            run = await AgentRunsRepository(conn).find_by_id(run_id)
+        if run is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
+        return run.to_dict()
+
+    def _graph_for(self) -> Any:
+        if self._graph is None:
+            self._model_client = AnthropicModelClient(
+                base_url=self._settings.model_base_url,
+                api_key=self._settings.model_api_key,
+                timeout=float(self._settings.model_timeout_seconds),
+            )
+            self._graph = build_graph(self._model_client)
+        return self._graph
+
+
+class AgentRunHandler:
+    """Worker 事件处理器：把 `agent.run.requested` 交给运行时服务。"""
+
+    def __init__(self, service: AgentRunService) -> None:
+        self._service = service
+
+    async def handle(self, event: OutboxEvent) -> str:
+        return await self._service.handle_requested(event)
+
+
+def _optional_str(value: Any) -> str | None:
+    return None if value is None else str(value)

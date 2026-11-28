@@ -25,7 +25,8 @@ class SqlMappingResolver:
             async with conn.cursor(row_factory=dict_row) as cur:
                 await cur.execute(
                     """
-                    SELECT m.tenant_id, m.workspace_id, c.id AS channel_id
+                    SELECT m.tenant_id, m.workspace_id, c.id AS channel_id,
+                           c.default_agent_id
                       FROM support.chatwoot_mappings m
                       JOIN support.channels c
                         ON c.workspace_id = m.workspace_id
@@ -42,6 +43,11 @@ class SqlMappingResolver:
                 tenant_id=str(row["tenant_id"]),
                 workspace_id=str(row["workspace_id"]),
                 channel_id=str(row["channel_id"]),
+                default_agent_id=(
+                    None
+                    if row["default_agent_id"] is None
+                    else str(row["default_agent_id"])
+                ),
             )
 
         async with conn.cursor(row_factory=dict_row) as cur:

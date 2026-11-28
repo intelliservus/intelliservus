@@ -17,6 +17,7 @@ from .common.logging import JsonLogger
 from .common.middleware import RequestContextMiddleware
 from .database.pool import create_pool
 from .modules.agent_management.router import router as agent_router
+from .modules.agent_runtime.router import router as run_router
 from .modules.auth.router import router as auth_router
 from .modules.channel_mapping.router import router as channel_router
 from .modules.health.router import router as health_router
@@ -56,6 +57,7 @@ def create_app(
     application.include_router(ingress_router, prefix="/api/v1")
     application.include_router(channel_router, prefix="/api/v1")
     application.include_router(agent_router, prefix="/api/v1")
+    application.include_router(run_router, prefix="/api/v1")
     application.include_router(tenant_router, prefix="/api/v1")
 
     @application.exception_handler(AppError)

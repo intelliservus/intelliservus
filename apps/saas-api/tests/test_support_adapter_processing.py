@@ -152,3 +152,44 @@ async def test_payload_tenant_fields_are_ignored(
     stored = await fetch_one(admin_pool, "SELECT tenant_id FROM support.support_events")
     assert stored is not None
     assert str(stored["tenant_id"]) == mapping.tenant_id
+
+
+async def test_bound_agent_enqueues_run_request(
+    app_pool: AsyncConnectionPool, admin_pool: AsyncConnectionPool, clean_db: None
+) -> None:
+    event = await seed_support_event(app_pool, BASE)
+    mapping = ChannelMapping(
+        tenant_id=str(uuid4()),
+        workspace_id=str(uuid4()),
+        channel_id=str(uuid4()),
+        default_agent_id=str(uuid4()),
+    )
+
+    outcome = await build_service(app_pool, StubResolver(mapping)).process(event)
+
+    assert outcome == "published"
+    rows = await fetch_all(
+        admin_pool,
+        "SELECT payload, tenant_id, workspace_id FROM integration.outbox_events "
+        "WHERE event_type = 'agent.run.requested'",
+    )
+    assert len(rows) == 1
+    assert rows[0]["payload"]["agent_id"] == mapping.default_agent_id
+    assert rows[0]["payload"]["channel_id"] == mapping.channel_id
+
+
+async def test_unbound_channel_does_not_enqueue_run_request(
+    app_pool: AsyncConnectionPool, admin_pool: AsyncConnectionPool, clean_db: None
+) -> None:
+    event = await seed_support_event(app_pool, BASE)
+    mapping = ChannelMapping(
+        tenant_id=str(uuid4()), workspace_id=str(uuid4()), channel_id=str(uuid4())
+    )
+
+    await build_service(app_pool, StubResolver(mapping)).process(event)
+
+    rows = await fetch_all(
+        admin_pool,
+        "SELECT 1 FROM integration.outbox_events WHERE event_type = 'agent.run.requested'",
+    )
+    assert rows == []

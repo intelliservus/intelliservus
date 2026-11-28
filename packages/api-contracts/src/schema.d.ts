@@ -345,10 +345,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** Agent Run 详情 */
+        get: operations["getAgentRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentRun: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workspaceId: string;
+            /** Format: uuid */
+            conversationId: string;
+            /** Format: uuid */
+            channelId?: string | null;
+            /** Format: uuid */
+            inputMessageId: string;
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            agentVersionId: string;
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed" | "cancelled" | "superseded";
+            outputDraft?: string | null;
+            errorCode?: string | null;
+            model?: string | null;
+            inputTokens?: number | null;
+            outputTokens?: number | null;
+            traceId?: string;
+            contextTruncated?: boolean;
+            truncatedMessages?: number;
+            /** Format: date-time */
+            startedAt?: string | null;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
         ModelConfig: {
             provider?: string | null;
             name?: string | null;
@@ -1503,6 +1552,34 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+        };
+    };
+    getAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentRun"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

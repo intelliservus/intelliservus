@@ -33,6 +33,11 @@ class Settings(BaseModel):
     chatwoot_webhook_url: str = ""
     chatwoot_service_email_domain: str = "service.intelliservus.local"
     secret_encryption_key: str = ""
+    model_provider: str = "anthropic"
+    model_base_url: str = "https://api.anthropic.com"
+    model_api_key: str = ""
+    model_name: str = "claude-sonnet-5-5"
+    model_timeout_seconds: int = 60
 
     @field_validator("jwt_secret")
     @classmethod
@@ -115,6 +120,11 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
             "CHATWOOT_SERVICE_EMAIL_DOMAIN", "service.intelliservus.local"
         ),
         secret_encryption_key=secret_encryption_key,
+        model_provider=source.get("MODEL_PROVIDER", "anthropic"),
+        model_base_url=source.get("MODEL_BASE_URL", "https://api.anthropic.com"),
+        model_api_key=source.get("MODEL_API_KEY", "").strip(),
+        model_name=source.get("MODEL_NAME", "claude-sonnet-5-5"),
+        model_timeout_seconds=_positive_int(source, "MODEL_TIMEOUT_SECONDS", 60, problems),
     )
 
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from psycopg_pool import AsyncConnectionPool
@@ -14,12 +15,14 @@ from .repositories import (
     MessageProcessingRepository,
     MessagesRepository,
     OutboxEvent,
+    OutboxRepository,
     SupportEventsRepository,
 )
 
 ProcessingOutcome = Literal["filtered", "pending_mapping", "published", "skipped_duplicate"]
 
 PROCESSING_TYPE_AGENT_RUN = "agent_run"
+AGENT_RUN_REQUESTED = "agent.run.requested"
 
 
 class ProcessingError(Exception):
@@ -129,6 +132,21 @@ class SupportAdapterService:
                 tenant_id=mapping.tenant_id,
                 workspace_id=mapping.workspace_id,
             )
+            if record_id is not None and mapping.default_agent_id is not None:
+                await OutboxRepository(conn).enqueue(
+                    event_type=AGENT_RUN_REQUESTED,
+                    tenant_id=mapping.tenant_id,
+                    workspace_id=mapping.workspace_id,
+                    payload={
+                        "support_event_id": record.id,
+                        "message_id": message_id,
+                        "conversation_id": conversation_id,
+                        "channel_id": mapping.channel_id,
+                        "agent_id": mapping.default_agent_id,
+                    },
+                    occurred_at=datetime.now(UTC),
+                    trace_id=record.trace_id,
+                )
 
         if record_id is None:
             self._logger.info(

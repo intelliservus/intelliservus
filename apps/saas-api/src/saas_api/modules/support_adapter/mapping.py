@@ -11,6 +11,7 @@ class ChannelMapping:
     tenant_id: str
     workspace_id: str
     channel_id: str | None
+    default_agent_id: str | None = None
 
 
 @dataclass(frozen=True)

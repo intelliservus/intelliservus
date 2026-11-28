@@ -15,6 +15,7 @@ from .common.config import Settings, load_config
 from .common.logging import JsonLogger
 from .database.pool import create_pool
 from .database.transaction import tenant_context
+from .modules.agent_runtime.service import AgentRunHandler, AgentRunService
 from .modules.channel_mapping.handlers import BackfillHandler, ProvisioningHandler
 from .modules.channel_mapping.provisioning import ProvisioningService
 from .modules.channel_mapping.resolver import SqlMappingResolver
@@ -177,6 +178,9 @@ async def _run(settings: Settings, logger: JsonLogger, worker_id: str) -> None:
         handlers={
             "mapping.provision": ProvisioningHandler(provisioning),
             "mapping.backfill": BackfillHandler(pool, logger),
+            "agent.run.requested": AgentRunHandler(
+                AgentRunService(pool, settings, logger)
+            ),
         },
     )
     stop = asyncio.Event()

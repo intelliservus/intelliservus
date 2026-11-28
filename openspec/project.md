@@ -50,7 +50,7 @@ worker  → 任意服务（仅通过内部 API 或队列，不直连其数据库
 所有出站 → outbound-security（无例外）
 ```
 
-`saas-api` 的领域模块：`auth` / `iam` / `tenant` / `audit` / `ingress` / `support_adapter` / `channel_mapping` / `agent_management`。跨模块只读通过对方的 repository，写入各自的表。
+`saas-api` 的领域模块：`auth` / `iam` / `tenant` / `audit` / `ingress` / `support_adapter` / `channel_mapping` / `agent_management` / `agent_runtime`。跨模块只读通过对方的 repository，写入各自的表。
 
 ## 4. 三套等级与四重门禁
 
@@ -79,6 +79,8 @@ openspec list --specs        # 查看现行能力规格
 ```
 
 渠道开通需要 `CHATWOOT_BASE_URL`、`CHATWOOT_PLATFORM_TOKEN`、`CHATWOOT_WEBHOOK_URL` 与 `SECRET_ENCRYPTION_KEY`（base64 32 字节）；缺失时渠道 API 返回 503，Ingress 回退到进程级 `CHATWOOT_WEBHOOK_SECRETS`。
+
+A0 运行时需要 `MODEL_PROVIDER`、`MODEL_BASE_URL`、`MODEL_API_KEY`、`MODEL_NAME`、`MODEL_TIMEOUT_SECONDS`；无凭据时 Run 以 `MODEL_UNAVAILABLE` 失败，不发起网络请求。
 
 ## 6. OpenSpec 约定
 
