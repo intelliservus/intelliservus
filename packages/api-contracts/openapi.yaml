@@ -883,6 +883,211 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /workspaces/{id}/knowledge-bases:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listKnowledgeBases
+      summary: 知识库列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 知识库列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeBase'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createKnowledgeBase
+      summary: 创建知识库
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKnowledgeBaseRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/KnowledgeBase'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 名称冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /kb/{id}/documents:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listKnowledgeDocuments
+      summary: 知识库文档
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 文档列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createKnowledgeDocument
+      summary: 上传文件或提交 URL
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                url:
+                  type: string
+                name:
+                  type: string
+      responses:
+        '201':
+          description: 文档与摄取任务
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/KnowledgeDocumentIngest'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          description: 配额超限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /documents/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listDocumentVersions
+      summary: 文档版本历史
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /kb/{id}/publish:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: publishKnowledgeBase
+      summary: 发布知识库快照
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishKnowledgeBaseRequest'
+      responses:
+        '201':
+          description: 知识库版本
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/KnowledgeBaseVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -923,6 +1128,112 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    KnowledgeBase:
+      type: object
+      required: [id, workspaceId, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+          enum: [active, archived]
+    KnowledgeDocument:
+      type: object
+      required: [id, knowledgeBaseId, name, sourceType, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        knowledgeBaseId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sourceType:
+          type: string
+          enum: [file, url]
+        sourceUri:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [active, archived]
+        latestVersionNo:
+          type: [integer, 'null']
+    KnowledgeDocumentIngest:
+      type: object
+      required: [document, jobId]
+      properties:
+        document:
+          $ref: '#/components/schemas/KnowledgeDocument'
+        jobId:
+          type: string
+          format: uuid
+    DocumentVersion:
+      type: object
+      required: [id, documentId, versionNo, checksum, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        checksum:
+          type: string
+        storageKey:
+          type: string
+        sourceUri:
+          type: [string, 'null']
+        parser:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [draft, ready, failed]
+        createdBy:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+    KnowledgeBaseVersion:
+      type: object
+      required: [id, knowledgeBaseId, versionNo, snapshot, publishedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        knowledgeBaseId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        snapshot:
+          type: object
+          additionalProperties: true
+        publishedAt:
+          type: string
+          format: date-time
+    CreateKnowledgeBaseRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    PublishKnowledgeBaseRequest:
+      type: object
+      properties:
+        document_version_ids:
+          type: [array, 'null']
+          items:
+            type: string
+            format: uuid
     AgentRun:
       type: object
       required:

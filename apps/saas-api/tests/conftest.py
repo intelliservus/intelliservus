@@ -27,12 +27,17 @@ def _make_call(app: FastAPI, *, raise_app_exceptions: bool = True) -> Call:
         headers: dict[str, str] | None = None,
         json: Any = None,
         content: bytes | None = None,
+        files: Any = None,
+        data: Any = None,
     ) -> Response:
         async with AsyncClient(
             transport=ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions),
             base_url="http://test",
         ) as client:
-            return await client.request(method, path, headers=headers, json=json, content=content)
+            return await client.request(
+                method, path, headers=headers, json=json, content=content,
+                files=files, data=data,
+            )
 
     return _call
 
@@ -50,6 +55,10 @@ def settings() -> Settings:
         chatwoot_platform_token="platform-token",
         chatwoot_webhook_url="http://saas-api:3000/api/v1/ingress/chatwoot",
         secret_encryption_key=base64.b64encode(b"k" * 32).decode(),
+        s3_endpoint="http://s3mock:9090",
+        s3_bucket="saas-knowledge",
+        s3_access_key="s3mock",
+        s3_secret_key="s3mock",
     )
 
 

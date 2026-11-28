@@ -22,6 +22,7 @@ from .modules.auth.router import router as auth_router
 from .modules.channel_mapping.router import router as channel_router
 from .modules.health.router import router as health_router
 from .modules.ingress.router import router as ingress_router
+from .modules.knowledge.router import router as knowledge_router
 from .modules.tenant.router import router as tenant_router
 
 
@@ -58,6 +59,7 @@ def create_app(
     application.include_router(channel_router, prefix="/api/v1")
     application.include_router(agent_router, prefix="/api/v1")
     application.include_router(run_router, prefix="/api/v1")
+    application.include_router(knowledge_router, prefix="/api/v1")
     application.include_router(tenant_router, prefix="/api/v1")
 
     @application.exception_handler(AppError)

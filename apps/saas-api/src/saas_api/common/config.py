@@ -38,6 +38,21 @@ class Settings(BaseModel):
     model_api_key: str = ""
     model_name: str = "claude-sonnet-5-5"
     model_timeout_seconds: int = 60
+    s3_endpoint: str = ""
+    s3_bucket: str = "saas-knowledge"
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_region: str = "us-east-1"
+    embedding_base_url: str = ""
+    embedding_model: str = "bge-m3"
+    embedding_api_key: str = ""
+    embedding_dimensions: int = 1024
+    ingest_max_file_bytes: int = 20_971_520
+    ingest_max_documents_per_kb: int = 500
+    ingest_parse_timeout_seconds: int = 60
+    ingest_url_max_bytes: int = 5_242_880
+    ingest_url_timeout_seconds: int = 15
+    ingest_robots_check: bool = True
 
     @field_validator("jwt_secret")
     @classmethod
@@ -125,6 +140,31 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         model_api_key=source.get("MODEL_API_KEY", "").strip(),
         model_name=source.get("MODEL_NAME", "claude-sonnet-5-5"),
         model_timeout_seconds=_positive_int(source, "MODEL_TIMEOUT_SECONDS", 60, problems),
+        s3_endpoint=source.get("S3_ENDPOINT", "").strip(),
+        s3_bucket=source.get("S3_BUCKET", "saas-knowledge"),
+        s3_access_key=source.get("S3_ACCESS_KEY", ""),
+        s3_secret_key=source.get("S3_SECRET_KEY", ""),
+        s3_region=source.get("S3_REGION", "us-east-1"),
+        embedding_base_url=source.get("EMBEDDING_BASE_URL", "").strip(),
+        embedding_model=source.get("EMBEDDING_MODEL", "bge-m3"),
+        embedding_api_key=source.get("EMBEDDING_API_KEY", "").strip(),
+        embedding_dimensions=_positive_int(source, "EMBEDDING_DIMENSIONS", 1024, problems),
+        ingest_max_file_bytes=_positive_int(
+            source, "INGEST_MAX_FILE_BYTES", 20_971_520, problems
+        ),
+        ingest_max_documents_per_kb=_positive_int(
+            source, "INGEST_MAX_DOCUMENTS_PER_KB", 500, problems
+        ),
+        ingest_parse_timeout_seconds=_positive_int(
+            source, "INGEST_PARSE_TIMEOUT_SECONDS", 60, problems
+        ),
+        ingest_url_max_bytes=_positive_int(
+            source, "INGEST_URL_MAX_BYTES", 5_242_880, problems
+        ),
+        ingest_url_timeout_seconds=_positive_int(
+            source, "INGEST_URL_TIMEOUT_SECONDS", 15, problems
+        ),
+        ingest_robots_check=source.get("INGEST_ROBOTS_CHECK", "true") == "true",
     )
 
 

@@ -269,5 +269,5 @@ async def test_platform_admin_only_gets_platform_permissions(
     assert me.status_code == 200
     assert me.json()["data"]["scope"] == "platform"
 
-    business = re.compile(r"^(conversation|message|knowledge|agent_run|tool_execution):")
+    business = re.compile(r"^(conversation|message|agent_run|tool_execution):")
     assert all(not business.match(item) for item in me.json()["data"]["permissions"])

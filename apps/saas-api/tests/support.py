@@ -26,7 +26,9 @@ PASSWORD = "correct-horse-battery"
 Call = Callable[..., Awaitable[Response]]
 
 TRUNCATE_SQL = """
-TRUNCATE agent.agent_runs, agent.agent_versions, agent.agents,
+TRUNCATE knowledge.ingestion_jobs, knowledge.chunks, knowledge.document_versions,
+         knowledge.documents, knowledge.knowledge_base_versions, knowledge.knowledge_bases,
+         agent.agent_runs, agent.agent_versions, agent.agents,
          integration.secrets, support.channels, support.chatwoot_mappings,
          integration.message_processing_records, support.messages, support.conversations,
          support.support_events, integration.outbox_events, integration.webhook_deliveries,
@@ -278,3 +280,19 @@ async def login_tenant_member(
         role_id=tenant["admin_role_id" if role == "admin" else "agent_role_id"],
     )
     return await login_as(call, email)
+
+
+class InMemoryObjectStore:
+    """测试用对象存储：与 ObjectStore 协议一致，不依赖外部服务。"""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+
+    async def put(self, key: str, data: bytes, *, content_type: str) -> None:
+        self.objects[key] = data
+
+    async def get(self, key: str) -> bytes:
+        return self.objects[key]
+
+    async def delete(self, key: str) -> None:
+        self.objects.pop(key, None)

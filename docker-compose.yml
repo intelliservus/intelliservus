@@ -22,7 +22,8 @@ services:
 
   # 平台库：与 Chatwoot 库完全隔离（事实源 §15.2）。
   postgres:
-    image: postgres:16-alpine
+    # pgvector 0.8.7 / PostgreSQL 16：知识库向量检索（ADR-008）。
+    image: pgvector/pgvector:0.8.7-pg16-bookworm
     environment:
       - POSTGRES_USER=${PLATFORM_DB_USER:-platform}
       - POSTGRES_PASSWORD=${PLATFORM_DB_PASSWORD:-platform}
@@ -46,6 +47,31 @@ services:
           memory: 512M
     restart: unless-stopped
 
+  # 对象存储：本地与 CI 用 S3 兼容的 s3mock；生产指向 MinIO/S3（ObjectStore 抽象不变）。
+  s3mock:
+    image: adobe/s3mock:latest
+    environment:
+      - initialBuckets=saas-knowledge
+      - root=/data
+    ports:
+      - '127.0.0.1:9090:9090'
+    volumes:
+      - s3mock-data:/data
+    networks:
+      - platform-net
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9090/']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+    restart: unless-stopped
+
   saas-api:
     build:
       context: .
@@ -62,6 +88,14 @@ services:
       - CHATWOOT_PLATFORM_TOKEN=${CHATWOOT_PLATFORM_TOKEN:-}
       - CHATWOOT_WEBHOOK_URL=${CHATWOOT_WEBHOOK_URL:-}
       - SECRET_ENCRYPTION_KEY=${SECRET_ENCRYPTION_KEY:-}
+      - S3_ENDPOINT=${S3_ENDPOINT:-http://s3mock:9090}
+      - S3_BUCKET=${S3_BUCKET:-saas-knowledge}
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY:-s3mock}
+      - S3_SECRET_KEY=${S3_SECRET_KEY:-s3mock}
+      - S3_REGION=${S3_REGION:-us-east-1}
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
+      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,6 +136,14 @@ services:
       - CHATWOOT_PLATFORM_TOKEN=${CHATWOOT_PLATFORM_TOKEN:-}
       - CHATWOOT_WEBHOOK_URL=${CHATWOOT_WEBHOOK_URL:-}
       - SECRET_ENCRYPTION_KEY=${SECRET_ENCRYPTION_KEY:-}
+      - S3_ENDPOINT=${S3_ENDPOINT:-http://s3mock:9090}
+      - S3_BUCKET=${S3_BUCKET:-saas-knowledge}
+      - S3_ACCESS_KEY=${S3_ACCESS_KEY:-s3mock}
+      - S3_SECRET_KEY=${S3_SECRET_KEY:-s3mock}
+      - S3_REGION=${S3_REGION:-us-east-1}
+      - EMBEDDING_BASE_URL=${EMBEDDING_BASE_URL:-}
+      - EMBEDDING_MODEL=${EMBEDDING_MODEL:-bge-m3}
+      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -359,3 +401,4 @@ volumes:
   chatwoot-redis-data:
   poc-db-data:
   platform-postgres-data:
+  s3mock-data:

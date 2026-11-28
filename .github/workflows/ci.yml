@@ -50,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: pgvector/pgvector:0.8.7-pg16-bookworm
         env:
           POSTGRES_USER: platform
           POSTGRES_PASSWORD: platform
@@ -62,10 +62,21 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      s3mock:
+        image: adobe/s3mock:latest
+        env:
+          initialBuckets: saas-knowledge
+        ports:
+          - 9090:9090
     env:
       DATABASE_URL: postgres://platform:platform@localhost:5432/platform_test
       TEST_DATABASE_URL: postgres://platform:platform@localhost:5432/platform_test
       APP_ENV: test
+      S3_ENDPOINT: http://localhost:9090
+      S3_BUCKET: saas-knowledge
+      S3_ACCESS_KEY: s3mock
+      S3_SECRET_KEY: s3mock
+      EMBEDDING_BASE_URL: ""
     defaults:
       run:
         working-directory: apps/saas-api
