@@ -32,6 +32,7 @@ class AgentRunRecord:
     truncated_messages: int
     citations: list[dict[str, Any]]
     retrieval: dict[str, Any]
+    tool_calls: list[dict[str, Any]]
     started_at: datetime | None
     finished_at: datetime | None
 
@@ -55,6 +56,7 @@ class AgentRunRecord:
             "truncatedMessages": self.truncated_messages,
             "citations": self.citations,
             "retrieval": self.retrieval,
+            "toolCalls": self.tool_calls,
             "startedAt": self.started_at.isoformat() if self.started_at else None,
             "finishedAt": self.finished_at.isoformat() if self.finished_at else None,
         }
@@ -184,6 +186,12 @@ class AgentRunsRepository(Repository):
             ],
         )
 
+    async def set_tool_calls(self, run_id: str, summaries: list[dict[str, Any]]) -> None:
+        await self.conn.execute(
+            "UPDATE agent.agent_runs SET tool_calls = %s, updated_at = now() WHERE id = %s",
+            [Jsonb(summaries), run_id],
+        )
+
     async def find_by_input(
         self, input_message_id: str, agent_version_id: str
     ) -> AgentRunRecord | None:
@@ -194,7 +202,7 @@ class AgentRunsRepository(Repository):
                        input_message_id, agent_id, agent_version_id, state,
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
-                       citations, retrieval, started_at, finished_at
+                       citations, retrieval, tool_calls, started_at, finished_at
                   FROM agent.agent_runs
                  WHERE input_message_id = %s AND agent_version_id = %s
                 """,
@@ -211,7 +219,7 @@ class AgentRunsRepository(Repository):
                        input_message_id, agent_id, agent_version_id, state,
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
-                       citations, retrieval, started_at, finished_at
+                       citations, retrieval, tool_calls, started_at, finished_at
                   FROM agent.agent_runs WHERE id = %s
                 """,
                 [run_id],
@@ -241,6 +249,7 @@ def _run(row: dict[str, Any]) -> AgentRunRecord:
         truncated_messages=int(row["truncated_messages"]),
         citations=list(row["citations"] or []),
         retrieval=dict(row["retrieval"] or {}),
+        tool_calls=list(row["tool_calls"] or []),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
     )

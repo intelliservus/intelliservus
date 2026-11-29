@@ -15,10 +15,12 @@ from ..model_gateway.gateway import ModelGateway
 from ..model_gateway.usage import UsageContext
 from ..support_adapter.repositories import OutboxEvent
 from ..support_adapter.service import ProcessingError
+from ..tooling.executor import ToolExecutor
 from .context import load_history
 from .graph import build_graph
 from .model import ModelClient, ModelRequest, ModelResult
 from .repositories import AgentRunsRepository
+from .tooling import RuntimeToolRunner, load_runtime_tools, tool_executor_for
 
 
 class AgentRunService:
@@ -31,6 +33,7 @@ class AgentRunService:
         model_client: ModelClient | None = None,
         retrieval_service: RetrievalService | None = None,
         gateway: ModelGateway | None = None,
+        tool_executor: ToolExecutor | None = None,
     ) -> None:
         self._pool = pool
         self._settings = settings
@@ -38,6 +41,7 @@ class AgentRunService:
         self._model_client = model_client
         self._retrieval = retrieval_service
         self._gateway = gateway
+        self._tool_executor = tool_executor
 
     async def handle_requested(self, event: OutboxEvent) -> str:
         payload = event.payload
@@ -102,6 +106,7 @@ class AgentRunService:
         async with tenant_context(self._pool, tenant_id) as conn:
             await AgentRunsRepository(conn).mark_running(run_id)
             history = await load_history(conn, str(conversation_id))
+            runtime_tools = await load_runtime_tools(conn, version.snapshot)
 
         snapshot = version.snapshot
         sources: list[dict[str, Any]] = []
@@ -130,6 +135,21 @@ class AgentRunService:
             conversation_id=str(conversation_id),
         )
         client = self._client_for(usage)
+        runner = None
+        if runtime_tools:
+            runner = RuntimeToolRunner(
+                tool_executor_for(
+                    self._pool, self._settings, self._logger, self._tool_executor
+                ),
+                tenant_id=tenant_id,
+                workspace_id=workspace_id or agent.workspace_id,
+                agent_version_id=version.id,
+                autonomy=str(snapshot.get("autonomy") or "A0"),
+                agent_run_id=run_id,
+                conversation_id=str(conversation_id),
+                trace_id=event.trace_id,
+                tools=runtime_tools,
+            )
         result = await build_graph(client).ainvoke(
             {
                 "instructions": str(snapshot.get("instructions") or ""),
@@ -138,6 +158,8 @@ class AgentRunService:
                 "fallback_model": self._settings.model_name,
                 "history": history,
                 "sources": sources,
+                "tools": [tool.spec for tool in runtime_tools.values()],
+                "tool_runner": runner,
             }
         )
 
@@ -145,9 +167,11 @@ class AgentRunService:
         error_code = result.get("error_code")
         truncated = bool(result.get("truncated", False))
         truncated_messages = int(result.get("truncated_messages", 0))
+        tool_summaries = list(result.get("tool_summaries") or [])
 
         async with tenant_context(self._pool, tenant_id) as conn:
             repo = AgentRunsRepository(conn)
+            await repo.set_tool_calls(run_id, tool_summaries)
             if error_code or not draft:
                 await repo.mark_failed(
                     run_id,

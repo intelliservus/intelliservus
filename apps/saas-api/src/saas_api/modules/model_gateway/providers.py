@@ -1,14 +1,37 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import struct
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 import httpx
 
 ANTHROPIC_VERSION = "2023-06-01"
 EMBEDDING_BATCH_SIZE = 32
+
+
+@dataclass(frozen=True)
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    tool_call_id: str
+    name: str
+    arguments: dict[str, Any]
+    content: str
 
 
 @dataclass(frozen=True)
@@ -18,6 +41,8 @@ class ChatRequest:
     model: str
     temperature: float = 0.2
     max_tokens: int = 1024
+    tools: list[ToolSpec] | None = None
+    tool_results: list[ToolResult] | None = None
 
 
 @dataclass(frozen=True)
@@ -26,6 +51,8 @@ class ChatResult:
     model: str
     input_tokens: int
     output_tokens: int
+    tool_calls: tuple[ToolCall, ...] = ()
+    stop_reason: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +104,22 @@ class AnthropicChatProvider:
     async def complete(self, request: ChatRequest) -> ChatResult:
         if not self._api_key:
             raise ModelUnavailable("MODEL_API_KEY is not configured", permanent=True)
+        payload: dict[str, Any] = {
+            "model": request.model,
+            "max_tokens": request.max_tokens,
+            "temperature": request.temperature,
+            "system": request.system,
+            "messages": _anthropic_messages(request),
+        }
+        if request.tools:
+            payload["tools"] = [
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "input_schema": tool.input_schema,
+                }
+                for tool in request.tools
+            ]
         try:
             response = await self._client.post(
                 "/v1/messages",
@@ -85,13 +128,7 @@ class AnthropicChatProvider:
                     "anthropic-version": ANTHROPIC_VERSION,
                     "content-type": "application/json",
                 },
-                json={
-                    "model": request.model,
-                    "max_tokens": request.max_tokens,
-                    "temperature": request.temperature,
-                    "system": request.system,
-                    "messages": [{"role": "user", "content": request.prompt}],
-                },
+                json=payload,
             )
         except httpx.HTTPError as exc:
             raise ModelUnavailable(f"model request failed: {type(exc).__name__}") from exc
@@ -100,15 +137,29 @@ class AnthropicChatProvider:
             data = response.json()
         except ValueError as exc:
             raise ModelUnavailable("model returned non-JSON", permanent=True) from exc
-        text = _extract_anthropic_text(data)
-        if text is None:
-            raise ModelUnavailable("model response has no text content", permanent=True)
+        blocks = data.get("content") if isinstance(data, dict) else None
+        if not isinstance(blocks, list):
+            raise ModelUnavailable("model response has invalid content", permanent=True)
+        text = "".join(
+            str(block.get("text", ""))
+            for block in blocks
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+        tool_calls = tuple(
+            _anthropic_tool_call(block)
+            for block in blocks
+            if isinstance(block, dict) and block.get("type") == "tool_use"
+        )
+        if not text.strip() and not tool_calls:
+            raise ModelUnavailable("model response has no content", permanent=True)
         usage = data.get("usage") if isinstance(data, dict) else None
         return ChatResult(
-            text=text,
+            text=text.strip(),
             model=str(data.get("model", request.model)),
             input_tokens=int(usage.get("input_tokens", 0)) if usage else 0,
             output_tokens=int(usage.get("output_tokens", 0)) if usage else 0,
+            tool_calls=tool_calls,
+            stop_reason=data.get("stop_reason"),
         )
 
 
@@ -142,35 +193,48 @@ class OpenAICompatibleChatProvider:
     async def complete(self, request: ChatRequest) -> ChatResult:
         if not self._api_key:
             raise ModelUnavailable("MODEL_API_KEY is not configured", permanent=True)
+        payload: dict[str, Any] = {
+            "model": request.model,
+            "temperature": request.temperature,
+            "max_tokens": request.max_tokens,
+            "messages": _openai_messages(request),
+        }
+        if request.tools:
+            payload["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.input_schema,
+                    },
+                }
+                for tool in request.tools
+            ]
         try:
-            response = await self._client.post(
-                "/v1/chat/completions",
-                json={
-                    "model": request.model,
-                    "temperature": request.temperature,
-                    "max_tokens": request.max_tokens,
-                    "messages": [
-                        {"role": "system", "content": request.system},
-                        {"role": "user", "content": request.prompt},
-                    ],
-                },
-            )
+            response = await self._client.post("/v1/chat/completions", json=payload)
         except httpx.HTTPError as exc:
             raise ModelUnavailable(f"model request failed: {type(exc).__name__}") from exc
         _raise_for_status(response)
         try:
             data = response.json()
-            text = data["choices"][0]["message"]["content"]
+            message = data["choices"][0]["message"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise ModelUnavailable("model response is invalid", permanent=True) from exc
-        if not isinstance(text, str) or not text.strip():
-            raise ModelUnavailable("model response has no text content", permanent=True)
+        text = message.get("content") or ""
+        tool_calls = tuple(
+            _openai_tool_call(item) for item in message.get("tool_calls") or []
+        )
+        if not isinstance(text, str) or (not text.strip() and not tool_calls):
+            raise ModelUnavailable("model response has no content", permanent=True)
         usage = data.get("usage") or {}
         return ChatResult(
             text=text.strip(),
             model=str(data.get("model", request.model)),
             input_tokens=int(usage.get("prompt_tokens", 0)),
             output_tokens=int(usage.get("completion_tokens", 0)),
+            tool_calls=tool_calls,
+            stop_reason=data["choices"][0].get("finish_reason"),
         )
 
 
@@ -272,19 +336,104 @@ def _raise_for_status(response: httpx.Response) -> None:
     )
 
 
-def _extract_anthropic_text(data: object) -> str | None:
-    if not isinstance(data, dict):
-        return None
-    content = data.get("content")
-    if not isinstance(content, list):
-        return None
-    parts = [
-        block.get("text", "")
-        for block in content
-        if isinstance(block, dict) and block.get("type") == "text"
+def _anthropic_messages(request: ChatRequest) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = [{"role": "user", "content": request.prompt}]
+    if request.tool_results:
+        messages.append(
+            {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": item.tool_call_id,
+                        "name": item.name,
+                        "input": item.arguments,
+                    }
+                    for item in request.tool_results
+                ],
+            }
+        )
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": item.tool_call_id,
+                        "content": item.content,
+                    }
+                    for item in request.tool_results
+                ],
+            }
+        )
+    return messages
+
+
+def _openai_messages(request: ChatRequest) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": request.system},
+        {"role": "user", "content": request.prompt},
     ]
-    text = "".join(str(part) for part in parts).strip()
-    return text or None
+    if request.tool_results:
+        messages.append(
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": item.tool_call_id,
+                        "type": "function",
+                        "function": {
+                            "name": item.name,
+                            "arguments": json.dumps(item.arguments, ensure_ascii=False),
+                        },
+                    }
+                    for item in request.tool_results
+                ],
+            }
+        )
+        messages.extend(
+            {
+                "role": "tool",
+                "tool_call_id": item.tool_call_id,
+                "content": item.content,
+            }
+            for item in request.tool_results
+        )
+    return messages
+
+
+def _anthropic_tool_call(block: dict[str, Any]) -> ToolCall:
+    raw_input = block.get("input")
+    arguments: dict[str, Any] = raw_input if isinstance(raw_input, dict) else {}
+    return ToolCall(
+        id=str(block.get("id", "")),
+        name=str(block.get("name", "")),
+        arguments=arguments,
+    )
+
+
+def _openai_tool_call(item: object) -> ToolCall:
+    if not isinstance(item, dict):
+        raise ModelUnavailable("model returned an invalid tool call", permanent=True)
+    raw_function = item.get("function")
+    function: dict[str, Any] = raw_function if isinstance(raw_function, dict) else {}
+    raw_arguments = function.get("arguments", "{}")
+    try:
+        arguments = (
+            json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
+        )
+    except ValueError as exc:
+        raise ModelUnavailable(
+            "model returned malformed tool arguments", permanent=True
+        ) from exc
+    if not isinstance(arguments, dict):
+        raise ModelUnavailable("model returned non-object tool arguments", permanent=True)
+    return ToolCall(
+        id=str(item.get("id", "")),
+        name=str(function.get("name", "")),
+        arguments=arguments,
+    )
 
 
 def _estimate_tokens(texts: list[str]) -> int:

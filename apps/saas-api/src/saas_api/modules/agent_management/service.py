@@ -11,6 +11,7 @@ from ..audit.service import AuditService
 from ..auth.principal import AuthenticatedUser
 from ..knowledge.repositories import KnowledgeBaseVersionsRepository
 from ..tenant.repositories import WorkspacesRepository
+from ..tooling.bindings import record_bindings, resolve_bindings
 from .dto import CreateAgentRequest, UpdateAgentRequest
 from .repositories import (
     AgentRecord,
@@ -120,6 +121,15 @@ class AgentService:
                     raise AppError(
                         400, "PARAM_INVALID", "knowledge base version is not published here"
                     )
+            tool_version_ids = snapshot.get("tool_version_ids") or []
+            try:
+                bindings = await resolve_bindings(
+                    conn,
+                    workspace_id=locked.workspace_id,
+                    tool_version_ids=[str(item) for item in tool_version_ids],
+                )
+            except ValueError as exc:
+                raise AppError(400, "PARAM_INVALID", str(exc)) from exc
             versions = AgentVersionsRepository(conn)
             version = await versions.create(
                 agent_id=locked.id,
@@ -129,6 +139,13 @@ class AgentService:
                 snapshot=snapshot,
                 checksum=checksum(snapshot),
                 created_by=principal.user_id,
+            )
+            await record_bindings(
+                conn,
+                agent_version_id=version.id,
+                tenant_id=locked.tenant_id,
+                workspace_id=locked.workspace_id,
+                bindings=bindings,
             )
 
         await self._record(

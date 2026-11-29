@@ -12,12 +12,15 @@ from saas_api.common.config import Settings
 from saas_api.common.logging import JsonLogger
 from saas_api.modules.model_gateway.gateway import ModelGateway
 from saas_api.modules.model_gateway.providers import (
+    AnthropicChatProvider,
     ChatRequest,
     ChatResult,
     EmbeddingResult,
     ModelUnavailable,
     OpenAICompatibleChatProvider,
     OpenAICompatibleEmbeddingProvider,
+    ToolResult,
+    ToolSpec,
 )
 from saas_api.modules.model_gateway.usage import UsageContext
 from support import create_tenant, fetch_all
@@ -311,3 +314,251 @@ async def test_ingestion_records_embedding_usage(
     assert rows[0]["usage_type"] == "embedding"
     assert int(rows[0]["quantity"]) > 0
     assert str(rows[0]["workspace_id"]) == tenant["workspace_ids"][0]
+
+
+TOOLS = [
+    ToolSpec(
+        name="lookup_order",
+        description="查询订单",
+        input_schema={"type": "object", "properties": {"order_id": {"type": "string"}}},
+    )
+]
+
+
+async def test_anthropic_sends_tools_and_parses_tool_use() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "claude-test",
+                "stop_reason": "tool_use",
+                "content": [
+                    {"type": "text", "text": "我先查一下订单"},
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_1",
+                        "name": "lookup_order",
+                        "input": {"order_id": "A1"},
+                    },
+                ],
+                "usage": {"input_tokens": 12, "output_tokens": 8},
+            },
+        )
+
+    provider = AnthropicChatProvider(
+        base_url="https://api.anthropic.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await provider.complete(
+        ChatRequest(system="s", prompt="p", model="claude-test", tools=TOOLS)
+    )
+
+    assert seen["tools"] == [
+        {
+            "name": "lookup_order",
+            "description": "查询订单",
+            "input_schema": TOOLS[0].input_schema,
+        }
+    ]
+    assert result.text == "我先查一下订单"
+    assert result.stop_reason == "tool_use"
+    assert result.tool_calls[0].id == "toolu_1"
+    assert result.tool_calls[0].arguments == {"order_id": "A1"}
+
+
+async def test_anthropic_replays_tool_results() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "claude-test",
+                "stop_reason": "end_turn",
+                "content": [{"type": "text", "text": "订单已发货"}],
+                "usage": {"input_tokens": 20, "output_tokens": 6},
+            },
+        )
+
+    provider = AnthropicChatProvider(
+        base_url="https://api.anthropic.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await provider.complete(
+        ChatRequest(
+            system="s",
+            prompt="p",
+            model="claude-test",
+            tools=TOOLS,
+            tool_results=[
+                ToolResult(
+                    tool_call_id="toolu_1",
+                    name="lookup_order",
+                    arguments={"order_id": "A1"},
+                    content='{"status": "shipped"}',
+                )
+            ],
+        )
+    )
+
+    messages = seen["messages"]
+    assert messages[1]["role"] == "assistant"
+    assert messages[1]["content"][0]["type"] == "tool_use"
+    assert messages[2]["content"][0] == {
+        "type": "tool_result",
+        "tool_use_id": "toolu_1",
+        "content": '{"status": "shipped"}',
+    }
+    assert result.text == "订单已发货"
+    assert result.tool_calls == ()
+
+
+async def test_openai_sends_tools_and_parses_tool_calls() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "gpt-test",
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "lookup_order",
+                                        "arguments": '{"order_id": "A1"}',
+                                    },
+                                }
+                            ],
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 4},
+            },
+        )
+
+    provider = OpenAICompatibleChatProvider(
+        base_url="https://api.openai.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await provider.complete(
+        ChatRequest(system="s", prompt="p", model="gpt-test", tools=TOOLS)
+    )
+
+    assert seen["tools"] == [
+        {
+            "type": "function",
+            "function": {
+                "name": "lookup_order",
+                "description": "查询订单",
+                "parameters": TOOLS[0].input_schema,
+            },
+        }
+    ]
+    assert result.text == ""
+    assert result.stop_reason == "tool_calls"
+    assert result.tool_calls[0].arguments == {"order_id": "A1"}
+
+
+async def test_openai_replays_tool_results() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "gpt-test",
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"content": "订单已发货"},
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 4},
+            },
+        )
+
+    provider = OpenAICompatibleChatProvider(
+        base_url="https://api.openai.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+    )
+    await provider.complete(
+        ChatRequest(
+            system="s",
+            prompt="p",
+            model="gpt-test",
+            tools=TOOLS,
+            tool_results=[
+                ToolResult(
+                    tool_call_id="call_1",
+                    name="lookup_order",
+                    arguments={"order_id": "A1"},
+                    content='{"status": "shipped"}',
+                )
+            ],
+        )
+    )
+
+    messages = seen["messages"]
+    assert messages[2]["tool_calls"][0]["function"]["arguments"] == '{"order_id": "A1"}'
+    assert messages[3] == {
+        "role": "tool",
+        "tool_call_id": "call_1",
+        "content": '{"status": "shipped"}',
+    }
+
+
+async def test_openai_malformed_tool_arguments_fail_permanently() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "model": "gpt-test",
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "lookup_order",
+                                        "arguments": "not-json",
+                                    },
+                                }
+                            ],
+                        },
+                    }
+                ],
+            },
+        )
+
+    provider = OpenAICompatibleChatProvider(
+        base_url="https://api.openai.test",
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ModelUnavailable) as error:
+        await provider.complete(
+            ChatRequest(system="s", prompt="p", model="gpt-test", tools=TOOLS)
+        )
+
+    assert error.value.permanent is True

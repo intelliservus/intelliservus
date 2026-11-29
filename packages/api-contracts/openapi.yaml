@@ -1088,6 +1088,233 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /workspaces/{id}/tools:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listTools
+      summary: 工作空间的工具列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 工具列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tool'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createTool
+      summary: 创建工具
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateToolRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Tool'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 名称冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /tools/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: createToolVersion
+      summary: 创建不可变工具版本
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateToolVersionRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ToolVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tools/{id}/test:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: testTool
+      summary: 对最新版本执行一次带标记的测试调用
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ToolTestRequest'
+      responses:
+        '200':
+          description: 测试结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ToolTestResult'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '504':
+          description: 结果未知（TIMEOUT_UNKNOWN）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /tools/{id}/credentials:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listToolCredentials
+      summary: 工具的凭证列表（只返回掩码）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 凭证列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolCredential'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createToolCredential
+      summary: 新增或轮换工具凭证
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateToolCredentialRequest'
+      responses:
+        '201':
+          description: 已保存（响应只含掩码）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ToolCredential'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tools/{id}/credentials/{credentialId}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      - name: credentialId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeToolCredential
+      summary: 立即吊销工具凭证
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 已吊销
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -1128,6 +1355,188 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    Tool:
+      type: object
+      required: [id, workspaceId, name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workspaceId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [active, disabled, archived]
+        createdAt:
+          type: string
+          format: date-time
+    ToolVersion:
+      type: object
+      required:
+        - id
+        - toolId
+        - versionNo
+        - method
+        - urlTemplate
+        - requestSchema
+        - responseSchema
+        - responseFields
+        - riskLevel
+        - timeoutMs
+        - checksum
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolId:
+          type: string
+          format: uuid
+        versionNo:
+          type: integer
+        method:
+          type: string
+          enum: [GET, POST, PUT, PATCH, DELETE]
+        urlTemplate:
+          type: string
+        requestSchema:
+          type: object
+        responseSchema:
+          type: object
+        responseFields:
+          type: array
+          items:
+            type: string
+        riskLevel:
+          type: string
+          enum: [R0, R1, R2, R3]
+        identityLevel:
+          type: [string, 'null']
+          enum: [T0, T1, T2, T3, null]
+        ownershipRequired:
+          type: boolean
+        timeoutMs:
+          type: integer
+        retryPolicy:
+          type: object
+        checksum:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    CreateToolRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 64
+        description:
+          type: [string, 'null']
+          maxLength: 500
+    CreateToolVersionRequest:
+      type: object
+      required: [method, url_template, request_schema, response_schema, risk_level]
+      additionalProperties: false
+      properties:
+        method:
+          type: string
+          enum: [GET, POST, PUT, PATCH, DELETE]
+        url_template:
+          type: string
+        request_schema:
+          type: object
+        response_schema:
+          type: object
+        response_fields:
+          type: array
+          items:
+            type: string
+        risk_level:
+          type: string
+          enum: [R0, R1, R2, R3]
+        identity_level:
+          type: [string, 'null']
+          enum: [T0, T1, T2, T3, null]
+        ownership_required:
+          type: boolean
+        timeout_ms:
+          type: integer
+          minimum: 100
+          maximum: 60000
+        retry_policy:
+          type: object
+    ToolTestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        params:
+          type: object
+        business_action_ref:
+          type: string
+    ToolTestResult:
+      type: object
+      required: [executionId, state]
+      properties:
+        executionId:
+          type: [string, 'null']
+          format: uuid
+        state:
+          type: [string, 'null']
+        result:
+          type: [object, 'null']
+    ToolCredential:
+      type: object
+      required: [id, toolId, mask, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolId:
+          type: string
+          format: uuid
+        mask:
+          type: string
+        headerName:
+          type: string
+        headerPrefix:
+          type: string
+        allowedHost:
+          type: string
+        status:
+          type: string
+          enum: [active, rotating, revoked]
+        rotatedFrom:
+          type: [string, 'null']
+          format: uuid
+        lastUsedAt:
+          type: [string, 'null']
+          format: date-time
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    CreateToolCredentialRequest:
+      type: object
+      required: [secret, allowed_host]
+      additionalProperties: false
+      properties:
+        secret:
+          type: string
+        header_name:
+          type: string
+        header_prefix:
+          type: string
+        allowed_host:
+          type: string
     KnowledgeBase:
       type: object
       required: [id, workspaceId, name, status]

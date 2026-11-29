@@ -15,6 +15,8 @@ PLATFORM_PERMISSIONS: tuple[str, ...] = (
     "run:read",
     "knowledge:read",
     "knowledge:manage",
+    "tool:read",
+    "tool:manage",
     "audit:read",
 )
 
@@ -32,6 +34,8 @@ TENANT_ADMIN_PERMISSIONS: tuple[str, ...] = (
     "run:read",
     "knowledge:read",
     "knowledge:manage",
+    "tool:read",
+    "tool:manage",
     "audit:read",
 )
 
@@ -43,4 +47,5 @@ AGENT_PERMISSIONS: tuple[str, ...] = (
     "agent:read",
     "run:read",
     "knowledge:read",
+    "tool:read",
 )

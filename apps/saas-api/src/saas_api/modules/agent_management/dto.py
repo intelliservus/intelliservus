@@ -38,6 +38,7 @@ class UpdateAgentRequest(BaseModel):
     handoff_policy: HandoffPolicy | None = None
     status: Literal["active", "archived"] | None = None
     knowledge_base_version_id: uuid.UUID | None = None
+    tool_version_ids: list[uuid.UUID] | None = None
 
 
 class VersionRequest(BaseModel):
