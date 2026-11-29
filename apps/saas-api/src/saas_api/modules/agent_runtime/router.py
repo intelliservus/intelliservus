@@ -9,6 +9,8 @@ from ...common.dependencies import logger_of, pool_of, settings_of
 from ...common.envelope import envelope
 from ..auth.guards import require_permission
 from ..auth.principal import AuthenticatedUser
+from .delivery import DraftService
+from .dto import ConfirmDraftRequest, RejectDraftRequest
 from .service import AgentRunService
 
 router = APIRouter()
@@ -24,3 +26,51 @@ async def get_agent_run(
         pool_of(request), settings_of(request), logger_of(request)
     )
     return envelope(await service.get_run(principal, str(run_id)))
+
+
+def _drafts(request: Request) -> DraftService:
+    return DraftService(pool_of(request), settings_of(request), logger_of(request))
+
+
+@router.get("/agent-runs/{run_id}/draft")
+async def get_run_draft(
+    run_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:read"))],
+) -> dict[str, Any]:
+    return envelope(await _drafts(request).get_for_run(principal, str(run_id)))
+
+
+@router.get("/conversations/{conversation_id}/drafts")
+async def list_conversation_drafts(
+    conversation_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:read"))],
+) -> dict[str, Any]:
+    return envelope(
+        await _drafts(request).list_for_conversation(principal, str(conversation_id))
+    )
+
+
+@router.post("/drafts/{draft_id}/confirm")
+async def confirm_draft(
+    draft_id: uuid.UUID,
+    body: ConfirmDraftRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:confirm"))],
+) -> dict[str, Any]:
+    draft = await _drafts(request).confirm(
+        principal, str(draft_id), content=body.content
+    )
+    return envelope(draft.to_dict())
+
+
+@router.post("/drafts/{draft_id}/reject")
+async def reject_draft(
+    draft_id: uuid.UUID,
+    body: RejectDraftRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:confirm"))],
+) -> dict[str, Any]:
+    draft = await _drafts(request).reject(principal, str(draft_id), body.reason)
+    return envelope(draft.to_dict())

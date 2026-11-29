@@ -148,6 +148,48 @@ class ChatwootClient:
         webhook = payload.get("webhook") if isinstance(payload, dict) else None
         return webhook if isinstance(webhook, dict) else payload
 
+    async def send_message(
+        self, *, account_id: str, conversation_id: str, content: str, token: str
+    ) -> dict[str, Any]:
+        data = await self._request(
+            "POST",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/messages",
+            json={"content": content, "message_type": "outgoing", "private": False},
+            token=token,
+        )
+        return _as_dict(data)
+
+    async def create_private_note(
+        self, *, account_id: str, conversation_id: str, content: str, token: str
+    ) -> dict[str, Any]:
+        data = await self._request(
+            "POST",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/messages",
+            json={"content": content, "message_type": "outgoing", "private": True},
+            token=token,
+        )
+        return _as_dict(data)
+
+    async def add_labels(
+        self, *, account_id: str, conversation_id: str, labels: list[str], token: str
+    ) -> None:
+        await self._request(
+            "POST",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/labels",
+            json={"labels": labels},
+            token=token,
+        )
+
+    async def remove_labels(
+        self, *, account_id: str, conversation_id: str, labels: list[str], token: str
+    ) -> None:
+        await self._request(
+            "DELETE",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/labels",
+            json={"labels": labels},
+            token=token,
+        )
+
     async def list_inboxes(self, *, account_id: str, token: str) -> list[dict[str, Any]]:
         data = await self._request(
             "GET", f"/api/v1/accounts/{account_id}/inboxes", token=token

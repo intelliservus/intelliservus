@@ -34,6 +34,7 @@ from .repositories import (
     IdentityCredentialsRepository,
     LinkRecord,
     LinksRepository,
+    T3GrantsRepository,
     TrustConfigsRepository,
     VerificationsRepository,
 )
@@ -407,6 +408,36 @@ class IdentityService:
             details={"linkId": link_id},
         )
 
+    async def t3_challenge(self, body: Any) -> dict[str, Any]:
+        from .t3 import T3Service
+
+        workspace_id = str(body.workspace_id)
+        tenant_id = await self.workspace_tenant(workspace_id)
+        try:
+            return await T3Service(
+                self._pool, self._settings, self._logger
+            ).create_challenge(
+                tenant_id, workspace_id, str(body.conversation_id)
+            )
+        except IdentityError as exc:
+            await self._audit_deny(tenant_id, "identity.t3.challenge", "insufficient")
+            raise AppError(403, exc.code, "identity verification failed") from exc
+
+    async def t3_verify(self, body: Any) -> dict[str, Any]:
+        from .t3 import T3Service
+
+        workspace_id = str(body.workspace_id)
+        tenant_id = await self.workspace_tenant(workspace_id)
+        try:
+            return await T3Service(
+                self._pool, self._settings, self._logger
+            ).verify(
+                tenant_id, workspace_id, str(body.conversation_id), body.code
+            )
+        except IdentityError as exc:
+            await self._audit_deny(tenant_id, "identity.t3.verify", "invalid")
+            raise AppError(403, exc.code, "identity verification failed") from exc
+
     async def workspace_tenant(self, workspace_id: str) -> str:
         from ..tenant.repositories import WorkspacesRepository
 
@@ -433,9 +464,24 @@ class IdentityService:
         required = context.identity_level
         if required is None or required == "T0":
             return IdentityDecision.allow()
-        if required == "T3":
-            return IdentityDecision.deny("IDENTITY_INSUFFICIENT")
         identities = await self._active_identities(context)
+        if required == "T3":
+            if not identities or LEVEL_ORDER.get(identities[0].trust_level, 0) < 2:
+                return IdentityDecision.deny("IDENTITY_INSUFFICIENT")
+            contact = await self.resolve_contact(
+                context.tenant_id,
+                context.workspace_id,
+                conversation_id=context.conversation_id,
+            )
+            if contact is None:
+                return IdentityDecision.deny("IDENTITY_INSUFFICIENT")
+            async with tenant_context(self._pool, context.tenant_id) as conn:
+                grant = await T3GrantsRepository(conn).active_for_contact(
+                    context.tenant_id, context.workspace_id, contact.id
+                )
+            if grant is None:
+                return IdentityDecision.deny("IDENTITY_INSUFFICIENT")
+            return IdentityDecision.allow()
         if not identities:
             return IdentityDecision.deny("IDENTITY_INSUFFICIENT")
         level = identities[0].trust_level

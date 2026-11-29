@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from ...database.repository import Repository
 
 SECRET_SCOPE_WEBHOOK = "chatwoot_webhook"
+SECRET_SCOPE_ACCOUNT_USER = "chatwoot_account_user"
 
 
 @dataclass(frozen=True)

@@ -24,8 +24,9 @@ FIXTURES = sorted(FIXTURE_DIR.glob("*.json"))
 
 # 上游真实样本 → 消费侧应得到的终态（design D9、事实源 §5.8）。
 EXPECTED_OUTCOME = {
-    "message_created": "filtered",
-    "message_updated": "filtered",
+    # 人工出站消息保留用于草稿采纳识别；无映射时挂起。
+    "message_created": "pending_mapping",
+    "message_updated": "pending_mapping",
     "message_created_agent_bot": "filtered",
     "message_created_private": "filtered",
     "message_created_customer": "pending_mapping",

@@ -10,6 +10,8 @@ from ...common.envelope import envelope
 from ..auth.guards import require_permission
 from ..auth.principal import AuthenticatedUser
 from .dto import (
+    ApprovalDecisionRequest,
+    ApprovalRejectionRequest,
     CreateCredentialRequest,
     CreateToolRequest,
     CreateToolVersionRequest,
@@ -68,6 +70,45 @@ async def test_tool(
     principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:manage"))],
 ) -> dict[str, Any]:
     return envelope(await _service(request).test_tool(principal, str(tool_id), body))
+
+
+@router.get("/workspaces/{workspace_id}/tool-approvals")
+async def list_tool_approvals(
+    workspace_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:read"))],
+) -> dict[str, Any]:
+    return envelope(
+        await _service(request).list_approvals(principal, str(workspace_id))
+    )
+
+
+@router.post("/tools/executions/{execution_id}/approve")
+async def approve_tool_execution(
+    execution_id: uuid.UUID,
+    body: ApprovalDecisionRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:approve"))],
+) -> dict[str, Any]:
+    return envelope(
+        await _service(request).approve_execution(
+            principal, str(execution_id), body.note
+        )
+    )
+
+
+@router.post("/tools/executions/{execution_id}/reject")
+async def reject_tool_execution(
+    execution_id: uuid.UUID,
+    body: ApprovalRejectionRequest,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:approve"))],
+) -> dict[str, Any]:
+    return envelope(
+        await _service(request).reject_execution(
+            principal, str(execution_id), body.reason
+        )
+    )
 
 
 @router.get("/tools/{tool_id}/credentials")

@@ -105,3 +105,44 @@ async def test_timeout_is_transient() -> None:
             await client.create_account("Acme")
 
     assert exc.value.kind == "transient"
+
+
+async def test_send_message_and_note_mark_private() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append({"path": request.url.path, "body": json.loads(request.content)})
+        return httpx.Response(200, json={"id": 99})
+
+    async with make_client(handler) as client:
+        message = await client.send_message(
+            account_id="1", conversation_id="5", content="您好", token="user-token"
+        )
+        note = await client.create_private_note(
+            account_id="1", conversation_id="5", content="草稿", token="user-token"
+        )
+
+    assert message["id"] == 99
+    assert note["id"] == 99
+    assert seen[0]["path"] == "/api/v1/accounts/1/conversations/5/messages"
+    assert seen[0]["body"]["message_type"] == "outgoing"
+    assert seen[0]["body"]["private"] is False
+    assert seen[1]["body"]["private"] is True
+
+
+async def test_label_add_and_remove() -> None:
+    methods: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        return httpx.Response(200, json={})
+
+    async with make_client(handler) as client:
+        await client.add_labels(
+            account_id="1", conversation_id="5", labels=["ai-draft"], token="t"
+        )
+        await client.remove_labels(
+            account_id="1", conversation_id="5", labels=["ai-draft"], token="t"
+        )
+
+    assert methods == ["POST", "DELETE"]

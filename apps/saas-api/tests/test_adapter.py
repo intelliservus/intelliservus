@@ -87,10 +87,10 @@ def test_standard_event_type_mapping(
     [
         ({}, False, None),
         ({"sender_type": "agent_bot"}, True, "sender_agent_bot"),
-        ({"sender_type": "user", "message_type": "outgoing"}, True, "sender_user"),
+        ({"sender_type": "user", "message_type": "outgoing"}, False, None),
         ({"sender_type": "system"}, True, "sender_system"),
         ({"private": True}, True, "private_note"),
-        ({"message_type": "outgoing"}, True, "message_type_outgoing"),
+        ({"message_type": "outgoing"}, True, "sender_contact"),
         ({"message_type": "activity"}, True, "message_type_activity"),
         ({"message_type": "template"}, True, "message_type_template"),
     ],

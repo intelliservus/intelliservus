@@ -193,3 +193,31 @@ async def test_unbound_channel_does_not_enqueue_run_request(
         "SELECT 1 FROM integration.outbox_events WHERE event_type = 'agent.run.requested'",
     )
     assert rows == []
+
+
+async def test_human_outgoing_message_is_persisted_without_run(
+    app_pool: AsyncConnectionPool, admin_pool: AsyncConnectionPool, clean_db: None
+) -> None:
+    payload = {
+        **BASE,
+        "message_type": "outgoing",
+        "sender": {"id": 3, "type": "user"},
+        "content": "人工回复",
+    }
+    event = await seed_support_event(app_pool, payload)
+    mapping = ChannelMapping(
+        tenant_id=str(uuid4()), workspace_id=str(uuid4()), channel_id=None
+    )
+
+    outcome = await build_service(app_pool, StubResolver(mapping)).process(event)
+
+    assert outcome == "published"
+    messages = await fetch_all(
+        admin_pool, "SELECT direction, sender_type, is_ai FROM support.messages"
+    )
+    assert messages == [{"direction": "outbound", "sender_type": "user", "is_ai": False}]
+    runs = await fetch_all(
+        admin_pool,
+        "SELECT 1 FROM integration.outbox_events WHERE event_type = 'agent.run.requested'",
+    )
+    assert runs == []

@@ -417,6 +417,58 @@ class ConversationsRepository(Repository):
 
 
 class MessagesRepository(Repository):
+    async def is_ai_message(self, conversation_id: str, external_id: str) -> bool:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT is_ai FROM support.messages "
+                "WHERE conversation_id = %s AND external_id = %s",
+                [conversation_id, external_id],
+            )
+            row = await cur.fetchone()
+        return bool(row[0]) if row is not None else False
+
+    async def record_outbound_ai(
+        self,
+        *,
+        tenant_id: str,
+        workspace_id: str,
+        conversation_id: str,
+        external_id: str,
+        content_ref: str | None,
+        sender_type: str = "user",
+    ) -> str:
+        message_id = str(uuid4())
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO support.messages
+                  (id, tenant_id, workspace_id, conversation_id, external_id,
+                   direction, provider_created_at, content_ref, sender_type, is_ai)
+                VALUES (%s, %s, %s, %s, %s, 'outbound', now(), %s, %s, true)
+                ON CONFLICT (conversation_id, external_id) DO NOTHING
+                """,
+                [
+                    message_id,
+                    tenant_id,
+                    workspace_id,
+                    conversation_id,
+                    external_id,
+                    content_ref,
+                    sender_type,
+                ],
+            )
+            if cur.rowcount == 1:
+                return message_id
+            await cur.execute(
+                "SELECT id FROM support.messages "
+                "WHERE conversation_id = %s AND external_id = %s",
+                [conversation_id, external_id],
+            )
+            row = await cur.fetchone()
+        if row is None:
+            raise RuntimeError("outbound message conflict without row")
+        return str(row[0])
+
     async def ensure(
         self,
         *,
@@ -427,6 +479,8 @@ class MessagesRepository(Repository):
         direction: str,
         provider_created_at: datetime | None,
         content_ref: str | None,
+        sender_type: str | None = None,
+        is_ai: bool = False,
     ) -> str:
         message_id = str(uuid4())
         async with self.conn.cursor() as cur:
@@ -434,8 +488,8 @@ class MessagesRepository(Repository):
                 """
                 INSERT INTO support.messages
                   (id, tenant_id, workspace_id, conversation_id, external_id,
-                   direction, provider_created_at, content_ref)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                   direction, provider_created_at, content_ref, sender_type, is_ai)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (conversation_id, external_id) DO NOTHING
                 """,
                 [
@@ -447,6 +501,8 @@ class MessagesRepository(Repository):
                     direction,
                     provider_created_at,
                     content_ref,
+                    sender_type,
+                    is_ai,
                 ],
             )
             if cur.rowcount == 1:

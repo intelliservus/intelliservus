@@ -26,6 +26,7 @@ from .chain import ChainResult, ValidationContext, evaluate
 from .identity import IdentityCheck
 from .model import MOCK, idempotency_key
 from .repositories import (
+    ApprovalsRepository,
     BindingRecord,
     BindingsRepository,
     CredentialsRepository,
@@ -346,6 +347,15 @@ class ToolExecutor:
     ) -> ToolCallOutcome:
         failure = result.failure
         assert failure is not None
+        if failure.code == "CONFIRMATION_REQUIRED":
+            return await self._await_confirmation(
+                context,
+                key,
+                agent_run_id,
+                conversation_id,
+                trace_id,
+                is_test,
+            )
         if context.version is None:
             await self._audit_deny(context.tenant_id, failure, None)
             return ToolCallOutcome(
@@ -397,6 +407,149 @@ class ToolExecutor:
             error_code=failure.code,
             message=failure.details or failure.code,
             status=failure.status,
+        )
+
+    async def _await_confirmation(
+        self,
+        context: ValidationContext,
+        key: str,
+        agent_run_id: str | None,
+        conversation_id: str | None,
+        trace_id: str | None,
+        is_test: bool,
+    ) -> ToolCallOutcome:
+        version = context.version
+        if version is None:
+            raise RuntimeError("confirmation requires a tool version")
+        encrypted = self._encrypt_params(context.params, key)
+        async with tenant_context(self._pool, context.tenant_id) as conn:
+            repo = ExecutionsRepository(conn)
+            record = await repo.insert_requested(
+                tenant_id=context.tenant_id,
+                workspace_id=context.workspace_id,
+                agent_run_id=agent_run_id,
+                conversation_id=conversation_id,
+                tool_version_id=version.id,
+                idempotency_key=key,
+                input_summary=_summary(context.params, ""),
+                trace_id=trace_id,
+                is_test=is_test,
+                params_ciphertext=encrypted,
+            )
+            if record is None:
+                record = await repo.find_by_key(version.id, key)
+                if record is None:
+                    raise RuntimeError("confirmation execution could not be recorded")
+                if record.state != "NEEDS_CONFIRMATION":
+                    return _replay(record)
+            else:
+                record = await repo.mark_state(
+                    record.id,
+                    "NEEDS_CONFIRMATION",
+                    step=7,
+                    deny_code="CONFIRMATION_REQUIRED",
+                )
+            assert record is not None
+            approval = await ApprovalsRepository(conn).create_pending(
+                execution_id=record.id,
+                tenant_id=context.tenant_id,
+                workspace_id=context.workspace_id,
+                risk_level=version.risk_level,
+                requested_by=None,
+                timeout_minutes=self._settings.approval_timeout_minutes,
+            )
+        await self._audit.record(
+            actor_type="system",
+            actor_id=None,
+            action="tool.execute.confirm",
+            resource_type="tool_execution",
+            decision="allow",
+            tenant_id=context.tenant_id,
+            details={
+                "executionId": record.id,
+                "approvalId": approval.id,
+                "riskLevel": version.risk_level,
+            },
+        )
+        return ToolCallOutcome(
+            success=False,
+            execution=record,
+            result={"executionId": record.id, "approvalId": approval.id},
+            error_code="CONFIRMATION_REQUIRED",
+            message="tool execution requires approval",
+            status=409,
+        )
+
+    async def resume(
+        self, *, tenant_id: str, execution_id: str
+    ) -> ToolCallOutcome:
+        async with tenant_context(self._pool, tenant_id) as conn:
+            executions = ExecutionsRepository(conn)
+            execution = await executions.find_by_id(execution_id)
+            if execution is None:
+                raise RuntimeError("execution not found")
+            if execution.state != "NEEDS_CONFIRMATION":
+                raise RuntimeError("execution is not awaiting confirmation")
+            approval = await ApprovalsRepository(conn).find_by_execution(execution.id)
+            if (
+                approval is None
+                or approval.state != "approved"
+                or approval.expires_at <= _now()
+            ):
+                raise RuntimeError("approval is not valid")
+            version = await ToolVersionsRepository(conn).find_by_id(
+                execution.tool_version_id
+            )
+            tool = (
+                None
+                if version is None
+                else await ToolsRepository(conn).find_by_id(version.tool_id)
+            )
+            binding = await _binding_for(conn, "", execution.tool_version_id, True)
+        params = self._decrypt_params(execution, tenant_id)
+        context = ValidationContext(
+            tenant_id=tenant_id,
+            workspace_id=execution.workspace_id,
+            agent_version_id="",
+            autonomy="A1",
+            tool=tool,
+            version=version,
+            binding=binding,
+            params=params,
+            conversation_id=execution.conversation_id,
+            existing=execution,
+            approved=True,
+        )
+        result = await evaluate(context, identity=self._identity, outbound=self._outbound)
+        if result.failure is not None:
+            failure = result.failure
+            async with tenant_context(self._pool, tenant_id) as conn:
+                final = await ExecutionsRepository(conn).mark_state(
+                    execution.id,
+                    "DENIED",
+                    step=failure.step,
+                    deny_code=failure.code,
+                    finished=True,
+                )
+            await self._audit_deny(tenant_id, failure, version.id if version else None)
+            return ToolCallOutcome(
+                success=False,
+                execution=final or execution,
+                result=None,
+                error_code=failure.code,
+                message=failure.details or failure.code,
+                status=failure.status,
+            )
+        assert version is not None and tool is not None
+        return await self._send(
+            execution,
+            context,
+            result,
+            tool,
+            version,
+            tenant_id,
+            execution.workspace_id,
+            execution.agent_run_id,
         )
 
     async def _audit_deny(
@@ -475,6 +628,42 @@ class ToolExecutor:
             status=status,
         )
 
+    def _encrypt_params(self, params: dict[str, Any], ref: str) -> bytes | None:
+        store = self._secret_store_value()
+        if store is None:
+            return None
+        return store.encrypt(
+            scope="tool_params",
+            ref_key=ref,
+            plaintext=json.dumps(params, ensure_ascii=False, sort_keys=True),
+        )
+
+    def _decrypt_params(self, execution: ExecutionRecord, tenant_id: str) -> dict[str, Any]:
+        ciphertext = execution.params_ciphertext
+        if ciphertext is None:
+            return {}
+        store = self._secret_store_value()
+        if store is None:
+            return {}
+        plaintext = store.decrypt(
+            scope="tool_params",
+            ref_key=execution.idempotency_key,
+            ciphertext=ciphertext,
+        )
+        data = json.loads(plaintext)
+        return data if isinstance(data, dict) else {}
+
+    def _secret_store_value(self) -> SecretStore | None:
+        if self._secret_store is not None:
+            return self._secret_store
+        try:
+            self._secret_store = SecretStore.from_config(
+                self._settings.secret_encryption_key
+            )
+        except SecretStoreError as exc:
+            raise RuntimeError("SECRET_ENCRYPTION_KEY is invalid") from exc
+        return self._secret_store
+
     async def _decrypt(self, credential_id: str, tenant_id: str) -> str | None:
         store = self._secret_store
         if store is None:
@@ -552,6 +741,12 @@ def _whitelist(parsed: Any, fields: tuple[str, ...]) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise ValueError("tool response must be a JSON object")
     return {field: parsed[field] for field in fields if field in parsed}
+
+
+def _now() -> Any:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
 
 
 def _host_of(url: str) -> str:

@@ -238,14 +238,16 @@ async def test_risk_matrix_blocks_before_network(
     assert not outcome.success
     assert outcome.error_code == code
     assert outcome.execution is not None
-    assert outcome.execution.state == "DENIED"
+    expected_state = "NEEDS_CONFIRMATION" if code == "CONFIRMATION_REQUIRED" else "DENIED"
+    assert outcome.execution.state == expected_state
     assert outcome.execution.step == step
     assert outbound.sent == []
-    audit = await fetch_one(
-        admin_pool,
-        "SELECT decision FROM audit.audit_logs WHERE action = 'tool.execute'",
-    )
-    assert audit is not None and audit["decision"] == "deny"
+    if code != "CONFIRMATION_REQUIRED":
+        audit = await fetch_one(
+            admin_pool,
+            "SELECT decision FROM audit.audit_logs WHERE action = 'tool.execute'",
+        )
+        assert audit is not None and audit["decision"] == "deny"
 
 
 async def test_identity_requirement_is_conservatively_denied(

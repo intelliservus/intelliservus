@@ -61,6 +61,13 @@ class Settings(BaseModel):
     identity_jwks_ttl_seconds: int = 300
     identity_jwks_max_bytes: int = 65_536
     identity_widget_window_seconds: int = 300
+    draft_timeout_minutes: int = 30
+    approval_timeout_minutes: int = 30
+    ai_reply_window_seconds: int = 300
+    ai_reply_limit: int = 3
+    t3_code_ttl_seconds: int = 300
+    t3_grant_ttl_seconds: int = 300
+    t3_max_attempts: int = 3
 
     @field_validator("jwt_secret")
     @classmethod
@@ -189,6 +196,21 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
         identity_widget_window_seconds=_positive_int(
             source, "IDENTITY_WIDGET_WINDOW_SECONDS", 300, problems
         ),
+        draft_timeout_minutes=_positive_int(
+            source, "DRAFT_TIMEOUT_MINUTES", 30, problems
+        ),
+        approval_timeout_minutes=_positive_int(
+            source, "APPROVAL_TIMEOUT_MINUTES", 30, problems
+        ),
+        ai_reply_window_seconds=_positive_int(
+            source, "AI_REPLY_WINDOW_SECONDS", 300, problems
+        ),
+        ai_reply_limit=_positive_int(source, "AI_REPLY_LIMIT", 3, problems),
+        t3_code_ttl_seconds=_positive_int(source, "T3_CODE_TTL_SECONDS", 300, problems),
+        t3_grant_ttl_seconds=_positive_int(
+            source, "T3_GRANT_TTL_SECONDS", 300, problems
+        ),
+        t3_max_attempts=_positive_int(source, "T3_MAX_ATTEMPTS", 3, problems),
     )
 
 

@@ -9,6 +9,7 @@ from ...common.config import Settings
 from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
+from ..audit.service import AuditService
 from ..auth.principal import AuthenticatedUser
 from ..channel_mapping.secrets import SecretStore, SecretStoreError
 from ..tenant.repositories import WorkspacesRepository
@@ -16,7 +17,9 @@ from .dto import CreateCredentialRequest, CreateToolVersionRequest, ToolTestRequ
 from .executor import ToolExecutor
 from .model import ToolDefinitionError, checksum, validate_url_template
 from .repositories import (
+    ApprovalsRepository,
     CredentialsRepository,
+    ExecutionsRepository,
     ToolRecord,
     ToolsRepository,
     ToolVersionsRepository,
@@ -39,6 +42,7 @@ class ToolingService:
         self._logger = logger
         self._secret_store = secret_store
         self._executor = executor
+        self._audit = AuditService(pool, logger)
 
     # --- 工具与版本 -----------------------------------------------------------
 
@@ -136,6 +140,82 @@ class ToolingService:
                 created_by=principal.user_id,
             )
         return version.to_dict()
+
+    # --- 审批 -----------------------------------------------------------------
+
+    async def list_approvals(
+        self, principal: AuthenticatedUser, workspace_id: str
+    ) -> list[dict[str, Any]]:
+        tenant_id = await self._tenant_of(principal, workspace_id)
+        async with tenant_context(self._pool, tenant_id) as conn:
+            approvals = await ApprovalsRepository(conn).list_pending(workspace_id)
+        return [approval.to_dict() for approval in approvals]
+
+    async def approve_execution(
+        self, principal: AuthenticatedUser, execution_id: str, note: str | None
+    ) -> dict[str, Any]:
+        execution = await self._execution_for(principal, execution_id)
+        async with tenant_context(self._pool, execution.tenant_id) as conn:
+            approval = await ApprovalsRepository(conn).decide(
+                execution.id,
+                state="approved",
+                decided_by=principal.user_id,
+                note=note,
+            )
+        if approval is None:
+            raise AppError(409, "RESOURCE_CONFLICT", "approval is not pending")
+        try:
+            outcome = await self._executor_for().resume(
+                tenant_id=execution.tenant_id, execution_id=execution.id
+            )
+        except RuntimeError as exc:
+            raise AppError(409, "RESOURCE_CONFLICT", str(exc)) from exc
+        if not outcome.success:
+            raise AppError(
+                outcome.status,
+                outcome.error_code or "SYS_DEPENDENCY_UNAVAILABLE",
+                outcome.message or "tool execution failed",
+            )
+        return {
+            "executionId": execution.id,
+            "state": None if outcome.execution is None else outcome.execution.state,
+            "result": None if outcome.result is None else outcome.result.get("result"),
+        }
+
+    async def reject_execution(
+        self, principal: AuthenticatedUser, execution_id: str, reason: str
+    ) -> dict[str, Any]:
+        execution = await self._execution_for(principal, execution_id)
+        async with tenant_context(self._pool, execution.tenant_id) as conn:
+            repo = ApprovalsRepository(conn)
+            approval = await repo.decide(
+                execution.id,
+                state="rejected",
+                decided_by=principal.user_id,
+                note=reason,
+            )
+            if approval is None:
+                raise AppError(409, "RESOURCE_CONFLICT", "approval is not pending")
+            updated = await ExecutionsRepository(conn).mark_state(
+                execution.id,
+                "DENIED",
+                step=7,
+                deny_code="CONFIRMATION_REQUIRED",
+                finished=True,
+            )
+        await self._audit.record(
+            actor_type="user",
+            actor_id=principal.user_id,
+            action="tool.approval.reject",
+            resource_type="tool_execution",
+            decision="deny",
+            tenant_id=execution.tenant_id,
+            details={"executionId": execution.id, "reason": reason},
+        )
+        return {
+            "executionId": execution.id,
+            "state": None if updated is None else updated.state,
+        }
 
     # --- 测试 -----------------------------------------------------------------
 
@@ -249,6 +329,28 @@ class ToolingService:
                 503, "SYS_DEPENDENCY_UNAVAILABLE", "SECRET_ENCRYPTION_KEY is not configured"
             )
         return self._secret_store
+
+    async def _execution_for(
+        self, principal: AuthenticatedUser, execution_id: str
+    ) -> Any:
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            execution = await ExecutionsRepository(conn).find_by_id(execution_id)
+        if execution is None:
+            raise AppError(404, "RESOURCE_NOT_FOUND", "execution not found")
+        return execution
+
+    def _executor_for(self) -> ToolExecutor:
+        if self._executor is None:
+            self._executor = ToolExecutor(
+                self._pool,
+                self._settings,
+                self._logger,
+                secret_store=self._secret_store,
+            )
+        return self._executor
 
     async def _tenant_of(self, principal: AuthenticatedUser, workspace_id: str) -> str:
         scope = None if principal.scope == "platform" else principal.tenant_id

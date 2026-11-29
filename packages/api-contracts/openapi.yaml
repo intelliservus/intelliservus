@@ -1509,6 +1509,313 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /agent-runs/{id}/draft:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getRunDraft
+      summary: 查询 Run 的回复草稿
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 草稿
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReplyDraft'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /conversations/{id}/drafts:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listConversationDrafts
+      summary: 会话的回复草稿历史
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 草稿列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReplyDraft'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /drafts/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: confirmDraft
+      summary: 确认草稿并发送（可带修改文本）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmDraftRequest'
+      responses:
+        '200':
+          description: 已发送
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReplyDraft'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 草稿不可发送或已被处理
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /drafts/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: rejectDraft
+      summary: 拒绝草稿
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectDraftRequest'
+      responses:
+        '200':
+          description: 已拒绝
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReplyDraft'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/tool-approvals:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listToolApprovals
+      summary: 待审批的工具执行
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 待审批列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolApproval'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tools/executions/{id}/approve:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: approveToolExecution
+      summary: 批准并恢复工具执行
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      responses:
+        '200':
+          description: 执行结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ToolTestResult'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 审批不可用或执行失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /tools/executions/{id}/reject:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: rejectToolExecution
+      summary: 拒绝工具执行
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalRejectionRequest'
+      responses:
+        '200':
+          description: 已拒绝
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [executionId, state]
+                    properties:
+                      executionId:
+                        type: string
+                        format: uuid
+                      state:
+                        type: string
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 审批不可用
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /identity/t3/challenge:
+    post:
+      operationId: createT3Challenge
+      summary: 创建 T3 二次认证挑战
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/T3ChallengeRequest'
+      responses:
+        '200':
+          description: 挑战已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [challengeId, expiresAt]
+                    properties:
+                      challengeId:
+                        type: string
+                        format: uuid
+                      expiresAt:
+                        type: string
+                        format: date-time
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /identity/t3/verify:
+    post:
+      operationId: verifyT3Challenge
+      summary: 校验 T3 验证码并签发授权窗口
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/T3VerifyRequest'
+      responses:
+        '200':
+          description: 校验通过
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [grantExpiresAt]
+                    properties:
+                      grantExpiresAt:
+                        type: string
+                        format: date-time
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 components:
   securitySchemes:
     bearerAuth:
@@ -1878,6 +2185,129 @@ components:
         status:
           type: string
           enum: [active, expired, revoked]
+    ReplyDraft:
+      type: object
+      required: [id, agentRunId, conversationId, content, state, sourceAutonomy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agentRunId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        content:
+          type: string
+        confirmedContent:
+          type: [string, 'null']
+        state:
+          type: string
+          enum: [pending, sending, sent, rejected, expired, adopted_manually, failed]
+        sourceAutonomy:
+          type: string
+          enum: [A1, A2]
+        decidedBy:
+          type: [string, 'null']
+          format: uuid
+        reason:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: [string, 'null']
+          format: date-time
+    ConfirmDraftRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        content:
+          type: [string, 'null']
+          maxLength: 20000
+    RejectDraftRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    ToolApproval:
+      type: object
+      required: [id, executionId, riskLevel, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        executionId:
+          type: string
+          format: uuid
+        riskLevel:
+          type: string
+          enum: [R0, R1, R2, R3]
+        state:
+          type: string
+          enum: [pending, approved, rejected, expired]
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        decidedBy:
+          type: [string, 'null']
+          format: uuid
+        decidedAt:
+          type: [string, 'null']
+          format: date-time
+        note:
+          type: [string, 'null']
+    ApprovalDecisionRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        note:
+          type: [string, 'null']
+          maxLength: 500
+    ApprovalRejectionRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    T3ChallengeRequest:
+      type: object
+      required: [workspace_id, conversation_id]
+      additionalProperties: false
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+    T3VerifyRequest:
+      type: object
+      required: [workspace_id, conversation_id, code]
+      additionalProperties: false
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        conversation_id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          minLength: 4
+          maxLength: 12
     KnowledgeBase:
       type: object
       required: [id, workspaceId, name, status]

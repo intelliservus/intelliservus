@@ -58,6 +58,7 @@ class ValidationContext:
     conversation_id: str | None = None
     resource_ref: str | None = None
     existing: ExecutionRecord | None = None
+    approved: bool = False
 
 
 @dataclass(frozen=True)
@@ -115,7 +116,9 @@ async def evaluate(
     if mode == DENY:
         return ChainResult(failure(6), None, None, None)
     if mode == CONFIRMATION_REQUIRED:
-        return ChainResult(failure(7), None, None, None)
+        if not context.approved:
+            return ChainResult(failure(7), None, None, None)
+        mode = ALLOW
 
     errors = validate_instance(version.request_schema, context.params)
     if errors:
@@ -142,9 +145,11 @@ async def evaluate(
     replay: ExecutionRecord | None = None
     existing = context.existing
     if existing is not None:
-        if existing.state not in TERMINAL_STATES:
+        resumable = context.approved and existing.state == "NEEDS_CONFIRMATION"
+        if existing.state not in TERMINAL_STATES and not resumable:
             return ChainResult(failure(10), None, None, None)
-        replay = existing
+        if not resumable:
+            replay = existing
 
     return ChainResult(None, mode or ALLOW, replay, rendered)
 

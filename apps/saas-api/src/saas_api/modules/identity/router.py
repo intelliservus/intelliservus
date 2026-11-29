@@ -13,6 +13,8 @@ from .dto import (
     EnterpriseRevokeRequest,
     EnterpriseVerifyRequest,
     IdentityConfigRequest,
+    T3ChallengeRequest,
+    T3VerifyRequest,
     WidgetVerifyRequest,
 )
 from .service import IdentityService
@@ -41,6 +43,16 @@ async def enterprise_revoke(
     body: EnterpriseRevokeRequest, request: Request
 ) -> dict[str, Any]:
     return envelope(await _service(request).enterprise_revoke(body))
+
+
+@router.post("/identity/t3/challenge")
+async def t3_challenge(body: T3ChallengeRequest, request: Request) -> dict[str, Any]:
+    return envelope(await _service(request).t3_challenge(body))
+
+
+@router.post("/identity/t3/verify")
+async def t3_verify(body: T3VerifyRequest, request: Request) -> dict[str, Any]:
+    return envelope(await _service(request).t3_verify(body))
 
 
 @router.get("/workspaces/{workspace_id}/identity-config")

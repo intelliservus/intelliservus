@@ -9,6 +9,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
+from ..agent_runtime.drafts import mark_adopted
 from .adapter import MESSAGE_EVENTS, should_filter, to_standard_event
 from .mapping import MappingResolver, Unresolved
 from .repositories import (
@@ -140,6 +141,31 @@ class SupportAdapterService:
                 channel_id=mapping.channel_id,
                 provider_created_at=normalized.provider_created_at,
             )
+            if normalized.message_type == "outgoing":
+                messages = MessagesRepository(conn)
+                await messages.ensure(
+                    tenant_id=mapping.tenant_id,
+                    workspace_id=mapping.workspace_id,
+                    conversation_id=conversation_id,
+                    external_id=external_message_id,
+                    direction="outbound",
+                    provider_created_at=normalized.provider_created_at,
+                    content_ref=_content_ref(normalized.content),
+                    sender_type=normalized.sender_type,
+                    is_ai=False,
+                )
+                is_ai = await messages.is_ai_message(
+                    conversation_id, external_message_id
+                )
+                if not is_ai and normalized.sender_type in {"user", "agent"}:
+                    await mark_adopted(conn, conversation_id)
+                await SupportEventsRepository(conn).mark_status(
+                    record.id,
+                    "published",
+                    tenant_id=mapping.tenant_id,
+                    workspace_id=mapping.workspace_id,
+                )
+                return "published"
             if normalized.sender_id and mapping.channel_id is not None:
                 try:
                     async with conn.transaction():
@@ -167,6 +193,7 @@ class SupportAdapterService:
                 direction="inbound",
                 provider_created_at=normalized.provider_created_at,
                 content_ref=_content_ref(normalized.content),
+                sender_type="contact",
             )
             record_id = await MessageProcessingRepository(conn).claim(
                 tenant_id=mapping.tenant_id,

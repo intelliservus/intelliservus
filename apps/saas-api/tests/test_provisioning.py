@@ -162,6 +162,13 @@ async def test_full_provision_activates_mapping_and_backfills(
         == "inbox-hmac-token"
     )
 
+    account_token = await fetch_one(
+        admin_pool,
+        "SELECT ciphertext FROM integration.secrets "
+        "WHERE scope = 'chatwoot_account_user' AND ref_key = '101'",
+    )
+    assert account_token is not None
+
 
 async def test_resume_from_user_step_reuses_account(
     app_pool: AsyncConnectionPool,

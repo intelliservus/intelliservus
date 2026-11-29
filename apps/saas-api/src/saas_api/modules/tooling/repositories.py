@@ -137,6 +137,7 @@ class ExecutionRecord:
     review_note: str | None
     created_at: datetime
     finished_at: datetime | None
+    params_ciphertext: bytes | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -245,6 +246,9 @@ def _execution(row: dict[str, Any]) -> ExecutionRecord:
         review_note=row["review_note"],
         created_at=row["created_at"],
         finished_at=row["finished_at"],
+        params_ciphertext=(
+            None if row.get("params_ciphertext") is None else bytes(row["params_ciphertext"])
+        ),
     )
 
 
@@ -262,7 +266,7 @@ _EXECUTION_COLUMNS = (
     "id, tenant_id, workspace_id, agent_run_id, conversation_id, tool_version_id, "
     "idempotency_key, state, step, deny_code, input_summary, output_summary, "
     "latency_ms, response_bytes, trace_id, is_test, review_status, review_note, "
-    "created_at, finished_at"
+    "created_at, finished_at, params_ciphertext"
 )
 
 
@@ -611,6 +615,7 @@ class ExecutionsRepository(Repository):
         input_summary: dict[str, Any],
         trace_id: str | None,
         is_test: bool,
+        params_ciphertext: bytes | None = None,
     ) -> ExecutionRecord | None:
         execution_id = str(uuid4())
         async with self.conn.cursor(row_factory=dict_row) as cur:
@@ -618,8 +623,9 @@ class ExecutionsRepository(Repository):
                 f"""
                 INSERT INTO tooling.tool_executions
                   (id, tenant_id, workspace_id, agent_run_id, conversation_id,
-                   tool_version_id, idempotency_key, state, input_summary, trace_id, is_test)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, 'REQUESTED', %s, %s, %s)
+                   tool_version_id, idempotency_key, state, input_summary, trace_id,
+                   is_test, params_ciphertext)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'REQUESTED', %s, %s, %s, %s)
                 ON CONFLICT (tool_version_id, idempotency_key) DO NOTHING
                 RETURNING {_EXECUTION_COLUMNS}
                 """,
@@ -634,6 +640,7 @@ class ExecutionsRepository(Repository):
                     Jsonb(input_summary),
                     trace_id,
                     is_test,
+                    params_ciphertext,
                 ],
             )
             row = await cur.fetchone()
@@ -725,3 +732,141 @@ class ExecutionsRepository(Repository):
             )
             row = await cur.fetchone()
         return None if row is None else _execution(row)
+
+
+@dataclass(frozen=True)
+class ApprovalRecord:
+    id: str
+    execution_id: str
+    tenant_id: str
+    workspace_id: str
+    risk_level: str
+    state: str
+    requested_by: str | None
+    requested_at: datetime
+    expires_at: datetime
+    decided_by: str | None
+    decided_at: datetime | None
+    note: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "executionId": self.execution_id,
+            "riskLevel": self.risk_level,
+            "state": self.state,
+            "requestedAt": self.requested_at.isoformat(),
+            "expiresAt": self.expires_at.isoformat(),
+            "decidedBy": self.decided_by,
+            "decidedAt": None if self.decided_at is None else self.decided_at.isoformat(),
+            "note": self.note,
+        }
+
+
+class ApprovalsRepository(Repository):
+    async def create_pending(
+        self,
+        *,
+        execution_id: str,
+        tenant_id: str,
+        workspace_id: str,
+        risk_level: str,
+        requested_by: str | None,
+        timeout_minutes: int,
+    ) -> ApprovalRecord:
+        approval_id = str(uuid4())
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                INSERT INTO tooling.tool_approvals
+                  (id, execution_id, tenant_id, workspace_id, risk_level,
+                   requested_by, expires_at)
+                VALUES (%s, %s, %s, %s, %s, %s,
+                        now() + (%s || ' minutes')::interval)
+                ON CONFLICT (execution_id) DO NOTHING
+                RETURNING id, execution_id, tenant_id, workspace_id, risk_level, state,
+                          requested_by, requested_at, expires_at, decided_by,
+                          decided_at, note
+                """,
+                [
+                    approval_id,
+                    execution_id,
+                    tenant_id,
+                    workspace_id,
+                    risk_level,
+                    requested_by,
+                    str(timeout_minutes),
+                ],
+            )
+            row = await cur.fetchone()
+        if row is None:
+            existing = await self.find_by_execution(execution_id)
+            if existing is None:
+                raise RuntimeError("approval insert returned no row")
+            return existing
+        return _approval(row)
+
+    async def find_by_execution(self, execution_id: str) -> ApprovalRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, execution_id, tenant_id, workspace_id, risk_level, state,
+                       requested_by, requested_at, expires_at, decided_by,
+                       decided_at, note
+                  FROM tooling.tool_approvals WHERE execution_id = %s
+                """,
+                [execution_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _approval(row)
+
+    async def decide(
+        self, execution_id: str, *, state: str, decided_by: str | None, note: str | None
+    ) -> ApprovalRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                UPDATE tooling.tool_approvals
+                   SET state = %s, decided_by = %s, decided_at = now(), note = %s
+                 WHERE execution_id = %s AND state = 'pending' AND expires_at > now()
+                RETURNING id, execution_id, tenant_id, workspace_id, risk_level, state,
+                          requested_by, requested_at, expires_at, decided_by,
+                          decided_at, note
+                """,
+                [state, decided_by, note, execution_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _approval(row)
+
+    async def list_pending(self, workspace_id: str) -> list[ApprovalRecord]:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, execution_id, tenant_id, workspace_id, risk_level, state,
+                       requested_by, requested_at, expires_at, decided_by,
+                       decided_at, note
+                  FROM tooling.tool_approvals
+                 WHERE workspace_id = %s AND state = 'pending' AND expires_at > now()
+                 ORDER BY requested_at
+                """,
+                [workspace_id],
+            )
+            rows = await cur.fetchall()
+        return [_approval(row) for row in rows]
+
+
+def _approval(row: dict[str, Any]) -> ApprovalRecord:
+    return ApprovalRecord(
+        id=str(row["id"]),
+        execution_id=str(row["execution_id"]),
+        tenant_id=str(row["tenant_id"]),
+        workspace_id=str(row["workspace_id"]),
+        risk_level=str(row["risk_level"]),
+        state=str(row["state"]),
+        requested_by=row["requested_by"],
+        requested_at=row["requested_at"],
+        expires_at=row["expires_at"],
+        decided_by=None if row["decided_by"] is None else str(row["decided_by"]),
+        decided_at=row["decided_at"],
+        note=row["note"],
+    )

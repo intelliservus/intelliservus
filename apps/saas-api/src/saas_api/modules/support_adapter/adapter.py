@@ -65,10 +65,15 @@ def to_standard_event(
 def should_filter(event: NormalizedEvent) -> FilterDecision:
     if event.raw_event_type not in MESSAGE_EVENTS:
         return FilterDecision(False)
-    if event.sender_type in NON_CUSTOMER_SENDERS:
-        return FilterDecision(True, f"sender_{event.sender_type}")
     if event.private:
         return FilterDecision(True, "private_note")
+    if event.message_type == "outgoing":
+        # 人工出站用于草稿采纳识别；机器人/系统出站只记录。
+        if event.sender_type in {"user", "agent"}:
+            return FilterDecision(False)
+        return FilterDecision(True, f"sender_{event.sender_type}")
+    if event.sender_type in NON_CUSTOMER_SENDERS:
+        return FilterDecision(True, f"sender_{event.sender_type}")
     if event.message_type != "incoming":
         return FilterDecision(True, f"message_type_{event.message_type}")
     return FilterDecision(False)

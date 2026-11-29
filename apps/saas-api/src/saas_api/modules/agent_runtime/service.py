@@ -17,6 +17,7 @@ from ..support_adapter.repositories import OutboxEvent
 from ..support_adapter.service import ProcessingError
 from ..tooling.executor import ToolExecutor
 from .context import load_history
+from .delivery import DraftService
 from .graph import build_graph
 from .model import ModelClient, ModelRequest, ModelResult
 from .repositories import AgentRunsRepository
@@ -34,6 +35,7 @@ class AgentRunService:
         retrieval_service: RetrievalService | None = None,
         gateway: ModelGateway | None = None,
         tool_executor: ToolExecutor | None = None,
+        draft_service: DraftService | None = None,
     ) -> None:
         self._pool = pool
         self._settings = settings
@@ -42,6 +44,7 @@ class AgentRunService:
         self._retrieval = retrieval_service
         self._gateway = gateway
         self._tool_executor = tool_executor
+        self._draft_service = draft_service
 
     async def handle_requested(self, event: OutboxEvent) -> str:
         payload = event.payload
@@ -196,6 +199,26 @@ class AgentRunService:
                 )
                 outcome = "succeeded"
 
+        autonomy = str(snapshot.get("autonomy") or "A0")
+        if outcome == "succeeded" and draft and autonomy in {"A1", "A2"}:
+            try:
+                await self._drafts().handle_run_success(
+                    tenant_id=tenant_id,
+                    workspace_id=workspace_id or agent.workspace_id,
+                    conversation_id=str(conversation_id),
+                    run_id=run_id,
+                    content=str(draft),
+                    autonomy=autonomy,
+                    summary=f"run={run_id} model={result.get('model_name') or ''}",
+                )
+            except AppError as exc:
+                self._logger.warn(
+                    "DRAFT_PIPELINE_FAILED",
+                    exc.message,
+                    run_id=run_id,
+                    error_code=exc.code,
+                )
+
         self._logger.info(
             "AGENT_RUN_COMPLETED",
             "agent run finished",
@@ -217,6 +240,11 @@ class AgentRunService:
         if run is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
+
+    def _drafts(self) -> DraftService:
+        if self._draft_service is None:
+            self._draft_service = DraftService(self._pool, self._settings, self._logger)
+        return self._draft_service
 
     def _retrieval_for(self) -> RetrievalService:
         if self._retrieval is None:

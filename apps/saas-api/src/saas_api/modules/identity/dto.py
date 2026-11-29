@@ -56,3 +56,18 @@ class EnterpriseRevokeRequest(BaseModel):
 
     workspace_id: uuid.UUID
     credential: str = Field(min_length=1, max_length=20_000)
+
+
+class T3ChallengeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID
+    conversation_id: uuid.UUID
+
+
+class T3VerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    workspace_id: uuid.UUID
+    conversation_id: uuid.UUID
+    code: str = Field(min_length=4, max_length=12)

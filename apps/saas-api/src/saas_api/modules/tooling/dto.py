@@ -36,3 +36,11 @@ class CreateCredentialRequest(BaseModel):
 class ToolTestRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
     business_action_ref: str = Field(default="tool-test", max_length=200)
+
+
+class ApprovalDecisionRequest(BaseModel):
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ApprovalRejectionRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=500)

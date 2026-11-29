@@ -506,3 +506,56 @@ def _config(row: dict[str, Any]) -> TrustConfigRecord:
         algorithms=tuple(row["algorithms"] or ()),
         status=str(row["status"]),
     )
+
+
+class T3GrantsRepository(Repository):
+    async def create(
+        self,
+        *,
+        tenant_id: str,
+        workspace_id: str,
+        contact_id: str,
+        customer_identity_id: str,
+        ttl_seconds: int,
+    ) -> datetime:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO identity.t3_grants
+                  (id, tenant_id, workspace_id, contact_id, customer_identity_id, expires_at)
+                VALUES (%s, %s, %s, %s, %s,
+                        now() + (%s || ' seconds')::interval)
+                RETURNING expires_at
+                """,
+                [
+                    str(uuid4()),
+                    tenant_id,
+                    workspace_id,
+                    contact_id,
+                    customer_identity_id,
+                    str(ttl_seconds),
+                ],
+            )
+            row = await cur.fetchone()
+        if row is None:
+            raise RuntimeError("t3 grant insert returned no row")
+        expires_at = row[0]
+        if not isinstance(expires_at, datetime):
+            raise RuntimeError("t3 grant returned invalid expiry")
+        return expires_at
+
+    async def active_for_contact(
+        self, tenant_id: str, workspace_id: str, contact_id: str
+    ) -> datetime | None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT expires_at FROM identity.t3_grants
+                 WHERE tenant_id = %s AND workspace_id = %s AND contact_id = %s
+                   AND expires_at > now()
+                 ORDER BY expires_at DESC LIMIT 1
+                """,
+                [tenant_id, workspace_id, contact_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else row[0]

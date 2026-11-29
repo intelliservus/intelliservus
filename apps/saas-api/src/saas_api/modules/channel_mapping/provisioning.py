@@ -139,6 +139,8 @@ class ProvisioningService:
             widget_secret: str | None = None
             if step in ("inbox", "webhook"):
                 token = await client.issue_user_token(str(state["user_id"]))
+                if account_id:
+                    await self._store_account_token(str(account_id), token)
 
             if step == "inbox":
                 inbox = await client.create_inbox(
@@ -304,6 +306,20 @@ class ProvisioningService:
 
     def _service_email(self, workspace_id: str) -> str:
         return f"ws-{workspace_id}@{self._settings.chatwoot_service_email_domain}"
+
+    async def _store_account_token(self, account_id: str, token: str) -> None:
+        if self._secret_store is None:
+            return
+        ciphertext = self._secret_store.encrypt(
+            scope="chatwoot_account_user", ref_key=account_id, plaintext=token
+        )
+        async with tenant_context(self._pool, None) as conn:
+            await SecretsRepository(conn).upsert(
+                scope="chatwoot_account_user",
+                ref_key=account_id,
+                ciphertext=ciphertext,
+                key_version=1,
+            )
 
     async def _store_secret(self, account_id: str, secret: str) -> None:
         if self._secret_store is None:
