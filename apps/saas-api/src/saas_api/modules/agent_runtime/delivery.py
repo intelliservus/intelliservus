@@ -19,7 +19,14 @@ from .drafts import ReplyDraftRecord, ReplyDraftsRepository
 from .repositories import AgentRunsRepository
 
 SEND_BLOCKED_AI_STATUSES = frozenset(
-    {"pending_handoff", "awaiting_human", "human_processing", "closed"}
+    {
+        "pending_handoff",
+        "awaiting_human",
+        "human_processing",
+        "human_closed",
+        "resolved",
+        "closed",
+    }
 )
 
 

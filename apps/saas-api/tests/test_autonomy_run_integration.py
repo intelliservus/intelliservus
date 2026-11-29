@@ -88,6 +88,42 @@ async def test_a1_run_creates_pending_draft(
     assert sender.notes and sender.sent == []
 
 
+async def test_customer_request_triggers_handoff_instead_of_draft(
+    app_pool: AsyncConnectionPool, admin_pool: AsyncConnectionPool, settings: Settings
+) -> None:
+    tenant = await create_tenant(admin_pool, "Handoff Rules", suffixes=("a",))
+    agent = await _seed_agent(admin_pool, tenant, "A1")
+    conversation_id = await seed_conversation(
+        admin_pool, tenant, messages=[("incoming", "我要转人工")]
+    )
+    sender = FakeSender()
+    drafts = DraftService(
+        app_pool,
+        settings,
+        JsonLogger("test", io.StringIO()),
+        reply_sender=sender,  # type: ignore[arg-type]
+    )
+    service = AgentRunService(
+        app_pool,
+        settings,
+        JsonLogger("test", io.StringIO()),
+        model_client=FakeModel(text="建议回复"),
+        draft_service=drafts,
+    )
+
+    await service.handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+
+    handoff = await fetch_one(
+        admin_pool, "SELECT reason, status FROM support.handoffs"
+    )
+    draft = await fetch_one(admin_pool, "SELECT state FROM agent.reply_drafts")
+    assert handoff == {"reason": "customer_request", "status": "pending"}
+    assert draft is None
+    assert sender.sent == []
+
+
 async def test_a2_run_sends_automatically(
     app_pool: AsyncConnectionPool, admin_pool: AsyncConnectionPool, settings: Settings
 ) -> None:

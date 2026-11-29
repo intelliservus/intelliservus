@@ -190,6 +190,37 @@ class ChatwootClient:
             token=token,
         )
 
+    async def toggle_status(
+        self, *, account_id: str, conversation_id: str, status: str, token: str
+    ) -> None:
+        await self._request(
+            "POST",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/toggle_status",
+            json={"status": status},
+            token=token,
+        )
+
+    async def assign_conversation(
+        self,
+        *,
+        account_id: str,
+        conversation_id: str,
+        assignee_id: str | None,
+        team_id: str | None,
+        token: str,
+    ) -> None:
+        payload: dict[str, Any] = {}
+        if assignee_id is not None:
+            payload["assignee_id"] = assignee_id
+        if team_id is not None:
+            payload["team_id"] = team_id
+        await self._request(
+            "POST",
+            f"/api/v1/accounts/{account_id}/conversations/{conversation_id}/assignments",
+            json=payload,
+            token=token,
+        )
+
     async def list_inboxes(self, *, account_id: str, token: str) -> list[dict[str, Any]]:
         data = await self._request(
             "GET", f"/api/v1/accounts/{account_id}/inboxes", token=token

@@ -20,6 +20,7 @@ from .modules.agent_management.router import router as agent_router
 from .modules.agent_runtime.router import router as run_router
 from .modules.auth.router import router as auth_router
 from .modules.channel_mapping.router import router as channel_router
+from .modules.handoff.router import router as handoff_router
 from .modules.health.router import router as health_router
 from .modules.identity.router import router as identity_router
 from .modules.ingress.router import router as ingress_router
@@ -65,6 +66,7 @@ def create_app(
     application.include_router(tenant_router, prefix="/api/v1")
     application.include_router(tooling_router, prefix="/api/v1")
     application.include_router(identity_router, prefix="/api/v1")
+    application.include_router(handoff_router, prefix="/api/v1")
 
     @application.exception_handler(AppError)
     async def _handle_app_error(_request: Request, exc: AppError) -> JSONResponse:

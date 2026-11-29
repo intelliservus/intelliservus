@@ -17,6 +17,10 @@ def project_event(payload: dict[str, Any]) -> dict[str, Any]:
     inbox = payload.get("inbox") or {}
     conversation = payload.get("conversation") or {}
     sender = payload.get("sender") or {}
+    raw_meta: Any = payload.get("meta")
+    meta: dict[str, Any] = raw_meta if isinstance(raw_meta, dict) else {}
+    raw_assignee: Any = meta.get("assignee")
+    assignee: dict[str, Any] = raw_assignee if isinstance(raw_assignee, dict) else {}
     event_type = str(payload.get("event") or "")
 
     conversation_id = conversation.get("id")
@@ -40,6 +44,8 @@ def project_event(payload: dict[str, Any]) -> dict[str, Any]:
         "content": payload.get("content"),
         "contact_identifier": payload.get("identifier"),
         "contact_name": payload.get("name"),
+        "assignee_type": assignee.get("type"),
+        "assignee_id": assignee.get("id"),
     }
 
 

@@ -20,6 +20,8 @@ from .modules.channel_mapping.handlers import BackfillHandler, ProvisioningHandl
 from .modules.channel_mapping.provisioning import ProvisioningService
 from .modules.channel_mapping.resolver import SqlMappingResolver
 from .modules.channel_mapping.secrets import SecretStore
+from .modules.handoff.handlers import HandoffSyncHandler
+from .modules.handoff.service import HandoffService
 from .modules.knowledge.service import KnowledgeIngestHandler, KnowledgeService
 from .modules.support_adapter.repositories import OutboxEvent, OutboxRepository
 from .modules.support_adapter.service import ProcessingError, SupportAdapterService
@@ -181,6 +183,9 @@ async def _run(settings: Settings, logger: JsonLogger, worker_id: str) -> None:
             "mapping.backfill": BackfillHandler(pool, logger),
             "agent.run.requested": AgentRunHandler(
                 AgentRunService(pool, settings, logger)
+            ),
+            "handoff.sync": HandoffSyncHandler(
+                HandoffService(pool, settings, logger)
             ),
             "knowledge.ingest": KnowledgeIngestHandler(
                 KnowledgeService(pool, settings, logger)

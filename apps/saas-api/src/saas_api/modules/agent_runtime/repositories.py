@@ -192,6 +192,20 @@ class AgentRunsRepository(Repository):
             [Jsonb(summaries), run_id],
         )
 
+    async def cancel_active_for_conversation(self, conversation_id: str) -> int:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE agent.agent_runs
+                   SET state = 'cancelled', finished_at = now(), updated_at = now()
+                 WHERE conversation_id = %s
+                   AND state IN ('queued', 'running', 'awaiting_tool',
+                                 'awaiting_confirmation')
+                """,
+                [conversation_id],
+            )
+            return cur.rowcount
+
     async def find_by_input(
         self, input_message_id: str, agent_version_id: str
     ) -> AgentRunRecord | None:

@@ -1816,6 +1816,223 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /conversations/{id}/handoff:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: requestHandoff
+      summary: 手动触发转人工
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffRequest'
+      responses:
+        '201':
+          description: 已创建
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [handoff]
+                    properties:
+                      handoff:
+                        $ref: '#/components/schemas/Handoff'
+                      offlineMessage:
+                        oneOf:
+                          - $ref: '#/components/schemas/OfflineMessage'
+                          - type: 'null'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 会话已处于人工状态或并发冲突
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /workspaces/{id}/handoffs:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listHandoffs
+      summary: 工作空间的接管记录
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 接管列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Handoff'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/handoff-settings:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getHandoffSettings
+      summary: 工作时间与离线配置
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HandoffSettings'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: putHandoffSettings
+      summary: 更新工作时间与离线配置
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffSettingsRequest'
+      responses:
+        '200':
+          description: 更新后的配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/HandoffSettings'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/offline-messages:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listOfflineMessages
+      summary: 离线留言队列
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, claimed, closed]
+            default: pending
+      responses:
+        '200':
+          description: 留言列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfflineMessage'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /offline-messages/{id}/claim:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: claimOfflineMessage
+      summary: 认领离线留言
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 已认领
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfflineMessage'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: 已被认领或已过期
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /offline-messages/{id}/close:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: closeOfflineMessage
+      summary: 关闭离线留言
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 已关闭
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -2185,6 +2402,124 @@ components:
         status:
           type: string
           enum: [active, expired, revoked]
+    HandoffRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 100
+        summary:
+          type: [object, 'null']
+    Handoff:
+      type: object
+      required: [id, conversationId, reason, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, synced, failed]
+        summary:
+          type: object
+        requestedByType:
+          type: string
+          enum: [system, user, customer]
+        attempts:
+          type: integer
+        lastError:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        syncedAt:
+          type: [string, 'null']
+          format: date-time
+    HandoffSettings:
+      type: object
+      required: [timezone, recoveryStrategy]
+      properties:
+        workspaceId:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+        weeklyHours:
+          type: object
+        holidays:
+          type: array
+          items:
+            type: string
+        offlineMessage:
+          type: [string, 'null']
+        expectedReply:
+          type: [string, 'null']
+        manualOffline:
+          type: boolean
+        recoveryStrategy:
+          type: string
+          enum: [resume_ai, stay_silent]
+        chatwootTeamId:
+          type: [string, 'null']
+        chatwootAssigneeId:
+          type: [string, 'null']
+    HandoffSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        timezone:
+          type: string
+        weekly_hours:
+          type: object
+        holidays:
+          type: array
+          items:
+            type: string
+        offline_message:
+          type: [string, 'null']
+        expected_reply:
+          type: [string, 'null']
+        manual_offline:
+          type: boolean
+        recovery_strategy:
+          type: string
+          enum: [resume_ai, stay_silent]
+        chatwoot_team_id:
+          type: [string, 'null']
+        chatwoot_assignee_id:
+          type: [string, 'null']
+    OfflineMessage:
+      type: object
+      required: [id, conversationId, content, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        content:
+          type: string
+        contactInfo:
+          type: object
+        status:
+          type: string
+          enum: [pending, claimed, closed]
+        claimedBy:
+          type: [string, 'null']
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
     ReplyDraft:
       type: object
       required: [id, agentRunId, conversationId, content, state, sourceAutonomy]

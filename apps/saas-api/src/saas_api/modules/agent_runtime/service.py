@@ -10,6 +10,7 @@ from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
 from ..agent_management.repositories import AgentsRepository, AgentVersionsRepository
 from ..auth.principal import AuthenticatedUser
+from ..handoff.service import HandoffService
 from ..knowledge.retrieval import RetrievalService
 from ..model_gateway.gateway import ModelGateway
 from ..model_gateway.usage import UsageContext
@@ -36,6 +37,7 @@ class AgentRunService:
         gateway: ModelGateway | None = None,
         tool_executor: ToolExecutor | None = None,
         draft_service: DraftService | None = None,
+        handoff_service: HandoffService | None = None,
     ) -> None:
         self._pool = pool
         self._settings = settings
@@ -45,6 +47,7 @@ class AgentRunService:
         self._gateway = gateway
         self._tool_executor = tool_executor
         self._draft_service = draft_service
+        self._handoff_service = handoff_service
 
     async def handle_requested(self, event: OutboxEvent) -> str:
         payload = event.payload
@@ -200,6 +203,40 @@ class AgentRunService:
                 outcome = "succeeded"
 
         autonomy = str(snapshot.get("autonomy") or "A0")
+        handoff_reason = _handoff_reason(
+            retrieval=retrieval_meta,
+            tool_summaries=tool_summaries,
+            history=history,
+            has_knowledge=bool(snapshot.get("knowledge_base_version_id")),
+        )
+        if autonomy in {"A1", "A2"} and handoff_reason is not None:
+            try:
+                await self._handoffs().request_handoff(
+                    tenant_id=tenant_id,
+                    workspace_id=workspace_id or agent.workspace_id,
+                    conversation_id=str(conversation_id),
+                    reason=handoff_reason,
+                    summary={
+                        "reason": handoff_reason,
+                        "draft": None if draft is None else str(draft)[:500],
+                        "runId": run_id,
+                    },
+                )
+                self._logger.info(
+                    "AGENT_RUN_HANDOFF",
+                    "run triggered handoff",
+                    None,
+                    run_id=run_id,
+                    reason=handoff_reason,
+                )
+            except AppError as exc:
+                self._logger.warn(
+                    "HANDOFF_REQUEST_FAILED",
+                    exc.message,
+                    run_id=run_id,
+                    error_code=exc.code,
+                )
+            draft = None
         if outcome == "succeeded" and draft and autonomy in {"A1", "A2"}:
             try:
                 await self._drafts().handle_run_success(
@@ -241,6 +278,13 @@ class AgentRunService:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
 
+    def _handoffs(self) -> HandoffService:
+        if self._handoff_service is None:
+            self._handoff_service = HandoffService(
+                self._pool, self._settings, self._logger
+            )
+        return self._handoff_service
+
     def _drafts(self) -> DraftService:
         if self._draft_service is None:
             self._draft_service = DraftService(self._pool, self._settings, self._logger)
@@ -270,6 +314,35 @@ class AgentRunHandler:
 
     async def handle(self, event: OutboxEvent) -> str:
         return await self._service.handle_requested(event)
+
+
+HANDOFF_KEYWORDS = ("转人工", "人工客服", "找人工", "投诉")
+
+
+def _handoff_reason(
+    *,
+    retrieval: dict[str, Any],
+    tool_summaries: list[dict[str, Any]],
+    history: list[Any],
+    has_knowledge: bool,
+) -> str | None:
+    last_inbound = next(
+        (message.content for message in reversed(history) if message.direction == "inbound"),
+        "",
+    )
+    if any(keyword in last_inbound for keyword in HANDOFF_KEYWORDS):
+        return "customer_request"
+    codes = {str(item.get("denyCode")) for item in tool_summaries}
+    if "IDENTITY_INSUFFICIENT" in codes:
+        return "identity_insufficient"
+    if "RISK_NOT_ALLOWED" in codes:
+        return "high_risk"
+    if has_knowledge and retrieval.get("empty") is True:
+        return "no_evidence"
+    failures = sum(1 for item in tool_summaries if item.get("state") == "FAILED")
+    if failures >= 2:
+        return "tool_failures"
+    return None
 
 
 def _optional_str(value: Any) -> str | None:

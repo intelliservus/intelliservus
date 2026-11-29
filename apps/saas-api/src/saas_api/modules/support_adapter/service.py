@@ -15,6 +15,7 @@ from .mapping import MappingResolver, Unresolved
 from .repositories import (
     ContactsRepository,
     ConversationsRepository,
+    ConversationStatesRepository,
     MessageProcessingRepository,
     MessagesRepository,
     OutboxEvent,
@@ -25,6 +26,17 @@ from .repositories import (
 ProcessingOutcome = Literal["filtered", "pending_mapping", "published", "skipped_duplicate"]
 
 CONTACT_EVENTS = frozenset({"contact_created", "contact_updated"})
+CONVERSATION_EVENTS = frozenset(
+    {
+        "conversation_created",
+        "conversation_updated",
+        "conversation_status_changed",
+    }
+)
+AI_BLOCKED_STATUSES = frozenset(
+    {"pending_handoff", "awaiting_human", "human_processing", "human_closed",
+     "resolved", "closed"}
+)
 
 PROCESSING_TYPE_AGENT_RUN = "agent_run"
 AGENT_RUN_REQUESTED = "agent.run.requested"
@@ -48,6 +60,37 @@ class SupportAdapterService:
         self._pool = pool
         self._resolver = resolver
         self._logger = logger
+
+    async def _apply_conversation_event(self, mapping: Any, record: Any) -> None:
+        from ..handoff.repositories import HandoffSettingsRepository
+
+        payload = record.payload
+        external_id = payload.get("conversation_id")
+        if external_id is None:
+            external_id = payload.get("id")
+        if external_id is None:
+            return
+        async with tenant_context(self._pool, mapping.tenant_id) as conn:
+            repo = ConversationStatesRepository(conn)
+            state = await repo.find_by_external(
+                mapping.workspace_id, str(external_id)
+            )
+            if state is None:
+                return
+            if payload.get("assignee_type") == "user":
+                await repo.mark_human_processing(state.id)
+            if payload.get("status") in {"resolved", "closed"} and state.ai_status in {
+                "human_processing",
+                "awaiting_human",
+                "pending_handoff",
+            }:
+                settings = await HandoffSettingsRepository(conn).get(
+                    mapping.workspace_id
+                )
+                strategy = (
+                    "stay_silent" if settings is None else settings.recovery_strategy
+                )
+                await repo.apply_recovery(state.id, strategy)
 
     async def process(self, event: OutboxEvent) -> ProcessingOutcome:
         support_event_id = event.payload.get("support_event_id")
@@ -119,6 +162,16 @@ class SupportAdapterService:
                         "channel does not exist for contact event",
                         support_event_id=record.id,
                     )
+        if normalized.raw_event_type in CONVERSATION_EVENTS:
+            await self._apply_conversation_event(mapping, record)
+            async with tenant_context(self._pool, mapping.tenant_id) as conn:
+                await SupportEventsRepository(conn).mark_status(
+                    record.id,
+                    "published",
+                    tenant_id=mapping.tenant_id,
+                    workspace_id=mapping.workspace_id,
+                )
+            return "published"
         if (
             normalized.raw_event_type not in MESSAGE_EVENTS
             or external_message_id is None
@@ -195,6 +248,15 @@ class SupportAdapterService:
                 content_ref=_content_ref(normalized.content),
                 sender_type="contact",
             )
+            state = await ConversationStatesRepository(conn).find_state(conversation_id)
+            if state is not None and state.ai_status in AI_BLOCKED_STATUSES:
+                await SupportEventsRepository(conn).mark_status(
+                    record.id,
+                    "published",
+                    tenant_id=mapping.tenant_id,
+                    workspace_id=mapping.workspace_id,
+                )
+                return "published"
             record_id = await MessageProcessingRepository(conn).claim(
                 tenant_id=mapping.tenant_id,
                 workspace_id=mapping.workspace_id,

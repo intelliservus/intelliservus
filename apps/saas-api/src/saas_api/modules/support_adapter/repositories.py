@@ -566,3 +566,125 @@ def _outbox_event(row: dict[str, Any]) -> OutboxEvent:
         retry_of=None if row["retry_of"] is None else str(row["retry_of"]),
         payload=dict(row["payload"]),
     )
+
+
+@dataclass(frozen=True)
+class ConversationStateRecord:
+    id: str
+    tenant_id: str
+    workspace_id: str
+    channel_id: str | None
+    contact_id: str | None
+    external_id: str
+    ai_status: str
+    handoff_status: str
+    state_version: int
+
+
+class ConversationStatesRepository(Repository):
+    async def find_state(self, conversation_id: str) -> ConversationStateRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, tenant_id, workspace_id, channel_id, contact_id, external_id,
+                       ai_status, handoff_status, state_version
+                  FROM support.conversations WHERE id = %s
+                """,
+                [conversation_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _conversation_state(row)
+
+    async def find_by_external(
+        self, workspace_id: str, external_id: str
+    ) -> ConversationStateRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, tenant_id, workspace_id, channel_id, contact_id, external_id,
+                       ai_status, handoff_status, state_version
+                  FROM support.conversations
+                 WHERE workspace_id = %s AND external_id = %s
+                """,
+                [workspace_id, external_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _conversation_state(row)
+
+    async def transition_to_handoff(
+        self, conversation_id: str, expected_version: int
+    ) -> bool:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE support.conversations
+                   SET ai_status = 'pending_handoff',
+                       handoff_status = 'pending',
+                       state_version = state_version + 1,
+                       updated_at = now()
+                 WHERE id = %s AND state_version = %s
+                   AND ai_status NOT IN (
+                     'pending_handoff', 'awaiting_human', 'human_processing',
+                     'human_closed', 'resolved', 'closed'
+                   )
+                """,
+                [conversation_id, expected_version],
+            )
+            return cur.rowcount == 1
+
+    async def mark_awaiting_human(self, conversation_id: str) -> None:
+        await self.conn.execute(
+            """
+            UPDATE support.conversations
+               SET ai_status = 'awaiting_human', handoff_status = 'awaiting',
+                   state_version = state_version + 1, updated_at = now()
+             WHERE id = %s AND ai_status = 'pending_handoff'
+            """,
+            [conversation_id],
+        )
+
+    async def mark_human_processing(self, conversation_id: str) -> bool:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE support.conversations
+                   SET ai_status = 'human_processing', handoff_status = 'human',
+                       state_version = state_version + 1, updated_at = now()
+                 WHERE id = %s
+                   AND ai_status NOT IN ('human_processing', 'human_closed',
+                                         'resolved', 'closed')
+                """,
+                [conversation_id],
+            )
+            return cur.rowcount == 1
+
+    async def apply_recovery(self, conversation_id: str, strategy: str) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                UPDATE support.conversations
+                   SET ai_status = CASE WHEN %s = 'resume_ai' THEN 'ai_replied'
+                                        ELSE 'human_closed' END,
+                       handoff_status = 'closed',
+                       state_version = state_version + 1,
+                       updated_at = now()
+                 WHERE id = %s
+                   AND ai_status IN ('human_processing', 'awaiting_human',
+                                     'pending_handoff')
+                """,
+                [strategy, conversation_id],
+            )
+
+
+def _conversation_state(row: dict[str, Any]) -> ConversationStateRecord:
+    return ConversationStateRecord(
+        id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
+        workspace_id=str(row["workspace_id"]),
+        channel_id=None if row["channel_id"] is None else str(row["channel_id"]),
+        contact_id=None if row["contact_id"] is None else str(row["contact_id"]),
+        external_id=str(row["external_id"]),
+        ai_status=str(row["ai_status"]),
+        handoff_status=str(row["handoff_status"]),
+        state_version=int(row["state_version"]),
+    )

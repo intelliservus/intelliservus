@@ -109,6 +109,46 @@ class ReplySender:
         note_id = note.get("id")
         return None if note_id is None else str(note_id)
 
+    async def apply_handoff(
+        self,
+        *,
+        tenant_id: str,
+        conversation_id: str,
+        summary: str,
+        team_id: str | None,
+        assignee_id: str | None,
+    ) -> None:
+        target, client, token = await self._prepare(tenant_id, conversation_id, "handoff")
+        try:
+            await client.add_labels(
+                account_id=target.account_id,
+                conversation_id=target.external_id,
+                labels=["ai-handoff"],
+                token=token,
+            )
+            await client.toggle_status(
+                account_id=target.account_id,
+                conversation_id=target.external_id,
+                status="open",
+                token=token,
+            )
+            await client.create_private_note(
+                account_id=target.account_id,
+                conversation_id=target.external_id,
+                content=summary,
+                token=token,
+            )
+            if team_id is not None or assignee_id is not None:
+                await client.assign_conversation(
+                    account_id=target.account_id,
+                    conversation_id=target.external_id,
+                    assignee_id=assignee_id,
+                    team_id=team_id,
+                    token=token,
+                )
+        finally:
+            await client.aclose()
+
     async def clear_draft_label(self, *, tenant_id: str, conversation_id: str) -> None:
         try:
             target, client, token = await self._prepare(
