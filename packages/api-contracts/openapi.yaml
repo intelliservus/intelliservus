@@ -1315,6 +1315,200 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /identity/widget/verify:
+    post:
+      operationId: verifyWidgetIdentity
+      summary: 用 Widget HMAC 建立或刷新 T1 身份链接
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WidgetVerifyRequest'
+      responses:
+        '200':
+          description: 验证结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IdentityVerifyResult'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /identity/enterprise/verify:
+    post:
+      operationId: verifyEnterpriseIdentity
+      summary: 验证企业 ES256 凭证并建立 T1/T2 身份链接
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterpriseVerifyRequest'
+      responses:
+        '200':
+          description: 验证结果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IdentityVerifyResult'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /identity/enterprise/revoke:
+    post:
+      operationId: revokeEnterpriseIdentity
+      summary: 用企业撤销凭证失效该客户在该 Workspace 的身份链接
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnterpriseRevokeRequest'
+      responses:
+        '200':
+          description: 已撤销
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [revoked]
+                    properties:
+                      revoked:
+                        type: boolean
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /workspaces/{id}/identity-config:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getIdentityConfig
+      summary: 身份配置（企业 issuer 与 Widget 密钥状态）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 身份配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IdentityConfig'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: putIdentityConfig
+      summary: 配置企业 issuer 与 Widget 密钥（密钥只写不回显）
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdentityConfigRequest'
+      responses:
+        '200':
+          description: 更新后的身份配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/IdentityConfig'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/identity-links:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listIdentityLinks
+      summary: 工作空间的身份链接
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 身份链接列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/IdentityLink'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/identity-links/{linkId}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+      - name: linkId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeIdentityLink
+      summary: 吊销身份链接
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 已吊销
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -1537,6 +1731,153 @@ components:
           type: string
         allowed_host:
           type: string
+    IdentityVerifyResult:
+      type: object
+      required: [linkId, trustLevel, expiresAt]
+      properties:
+        linkId:
+          type: string
+          format: uuid
+        trustLevel:
+          type: string
+          enum: [T1, T2]
+        expiresAt:
+          type: string
+          format: date-time
+    WidgetVerifyRequest:
+      type: object
+      required:
+        - workspace_id
+        - channel_id
+        - external_contact_id
+        - identifier
+        - timestamp
+        - signature
+        - nonce
+      additionalProperties: false
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        channel_id:
+          type: string
+          format: uuid
+        external_contact_id:
+          type: string
+        identifier:
+          type: string
+        timestamp:
+          type: integer
+        signature:
+          type: string
+        nonce:
+          type: string
+    EnterpriseVerifyRequest:
+      type: object
+      required: [workspace_id, credential]
+      additionalProperties: false
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        credential:
+          type: string
+        conversation_id:
+          type: [string, 'null']
+          format: uuid
+        contact_id:
+          type: [string, 'null']
+          format: uuid
+        channel_id:
+          type: [string, 'null']
+          format: uuid
+        external_contact_id:
+          type: [string, 'null']
+    EnterpriseRevokeRequest:
+      type: object
+      required: [workspace_id, credential]
+      additionalProperties: false
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+        credential:
+          type: string
+    IdentityConfigRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        issuers:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssuerConfig'
+        widget_secrets:
+          type: array
+          items:
+            type: object
+            required: [channel_id, secret]
+            properties:
+              channel_id:
+                type: string
+                format: uuid
+              secret:
+                type: string
+    IdentityConfig:
+      type: object
+      required: [issuers, widgetSecrets]
+      properties:
+        issuers:
+          type: array
+          items:
+            $ref: '#/components/schemas/IssuerConfig'
+        widgetSecrets:
+          type: array
+          items:
+            type: object
+            required: [channelId, configured]
+            properties:
+              channelId:
+                type: string
+                format: uuid
+              configured:
+                type: boolean
+    IssuerConfig:
+      type: object
+      required: [issuer, jwksUrl]
+      properties:
+        issuer:
+          type: string
+        jwksUrl:
+          type: string
+        algorithms:
+          type: array
+          items:
+            type: string
+    IdentityLink:
+      type: object
+      required: [id, contactId, source, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        contactId:
+          type: string
+          format: uuid
+        customerIdentityId:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [widget_hmac, enterprise_sso, otp]
+        verifiedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [active, expired, revoked]
     KnowledgeBase:
       type: object
       required: [id, workspaceId, name, status]

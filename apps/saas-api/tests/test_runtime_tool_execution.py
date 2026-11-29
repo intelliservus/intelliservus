@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -33,7 +34,7 @@ from saas_api.modules.tooling.repositories import (
     ToolsRepository,
     ToolVersionsRepository,
 )
-from support import create_tenant, fetch_all, fetch_one
+from support import create_tenant, execute, fetch_all, fetch_one, insert_returning
 
 pytestmark = pytest.mark.usefixtures("clean_db")
 
@@ -105,7 +106,13 @@ def _text(text: str = "订单已发货") -> ChatResult:
 
 
 async def seed_tool(
-    admin_pool: AsyncConnectionPool, tenant: dict[str, Any], *, risk: str = "R0"
+    admin_pool: AsyncConnectionPool,
+    tenant: dict[str, Any],
+    *,
+    risk: str = "R0",
+    identity_level: str | None = None,
+    ownership_required: bool = False,
+    resource_param: str | None = None,
 ) -> str:
     async with tenant_context(admin_pool, tenant["tenant_id"]) as conn:
         tool = await ToolsRepository(conn).create(
@@ -125,8 +132,9 @@ async def seed_tool(
             response_schema=RESPONSE_SCHEMA,
             response_fields=["id", "status"],
             risk_level=risk,
-            identity_level=None,
-            ownership_required=False,
+            identity_level=identity_level,
+            ownership_required=ownership_required,
+            resource_param=resource_param,
             timeout_ms=1000,
             retry_policy={"max_attempts": 1, "backoff_ms": 0},
             checksum="sha256:test",
@@ -299,3 +307,157 @@ async def test_timeout_is_marked_unknown_without_retry(
     )
     assert executions == [{"state": "TIMEOUT_UNKNOWN", "review_status": "pending"}]
     assert "TOOL_TIMEOUT_UNKNOWN" in model.requests[1].prompt
+
+
+async def _link_contact(
+    admin_pool: AsyncConnectionPool, tenant: dict[str, Any], conversation_id: str
+) -> str:
+    from saas_api.modules.support_adapter.repositories import ContactsRepository
+
+    channel_id = str(
+        await insert_returning(
+            admin_pool,
+            """
+            INSERT INTO support.channels (tenant_id, workspace_id, inbox_id)
+            VALUES (%s, %s, '1') RETURNING id
+            """,
+            [tenant["tenant_id"], tenant["workspace_ids"][0]],
+        )
+    )
+    async with tenant_context(admin_pool, tenant["tenant_id"]) as conn:
+        contact_id = await ContactsRepository(conn).ensure(
+            tenant_id=tenant["tenant_id"],
+            workspace_id=tenant["workspace_ids"][0],
+            channel_id=channel_id,
+            external_contact_id="contact-1",
+        )
+    await execute(
+        admin_pool,
+        "UPDATE support.conversations SET contact_id = %s WHERE id = %s",
+        [contact_id, conversation_id],
+    )
+    return contact_id
+
+
+async def _seed_identity(
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+    tenant: dict[str, Any],
+    contact_id: str,
+    *,
+    level: str = "T2",
+    resources: tuple[str, ...] = ("A1",),
+) -> None:
+    from uuid import uuid4
+
+    from saas_api.modules.identity.service import IdentityService, VerifiedIdentity
+
+    service = IdentityService(admin_pool, settings, JsonLogger("test", io.StringIO()))
+    await service.record_verified_identity(
+        tenant_id=tenant["tenant_id"],
+        workspace_id=tenant["workspace_ids"][0],
+        contact_id=contact_id,
+        source="enterprise_sso" if level == "T2" else "widget_hmac",
+        identity=VerifiedIdentity(
+            customer_id="customer-1",
+            level=level,
+            resources=resources,
+            jti=str(uuid4()) if level == "T2" else None,
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
+            issuer="https://issuer.example",
+            audience="ai-support-runtime",
+        ),
+    )
+
+
+async def test_t2_identity_with_owned_resource_executes_tool(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Identity Runtime", suffixes=("a",))
+    version_id = await seed_tool(
+        admin_pool,
+        tenant,
+        identity_level="T2",
+        ownership_required=True,
+        resource_param="order_id",
+    )
+    agent = await seed_agent_with_tools(
+        admin_pool, tenant, tool_version_id=version_id
+    )
+    conversation_id = await seed_conversation(admin_pool, tenant)
+    contact_id = await _link_contact(admin_pool, tenant, conversation_id)
+    await _seed_identity(admin_pool, settings, tenant, contact_id, resources=("A1",))
+    model = ScriptedModel([_tool_call(), _text()])
+    outbound = FakeOutbound()
+
+    outcome = await service(app_pool, settings, model, outbound).handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+    run = await fetch_one(admin_pool, "SELECT * FROM agent.agent_runs")
+
+    assert outcome == "succeeded"
+    assert run is not None
+    assert run["tool_calls"][0]["state"] == "SUCCEEDED"
+    assert len(outbound.sent) == 1
+
+
+async def test_t1_identity_cannot_use_t2_tool(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Identity Runtime", suffixes=("a",))
+    version_id = await seed_tool(admin_pool, tenant, identity_level="T2")
+    agent = await seed_agent_with_tools(
+        admin_pool, tenant, tool_version_id=version_id
+    )
+    conversation_id = await seed_conversation(admin_pool, tenant)
+    contact_id = await _link_contact(admin_pool, tenant, conversation_id)
+    await _seed_identity(admin_pool, settings, tenant, contact_id, level="T1")
+    model = ScriptedModel([_tool_call(), _text()])
+    outbound = FakeOutbound()
+
+    await service(app_pool, settings, model, outbound).handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+    run = await fetch_one(admin_pool, "SELECT * FROM agent.agent_runs")
+
+    assert run is not None
+    assert run["tool_calls"][0]["state"] == "DENIED"
+    assert run["tool_calls"][0]["denyCode"] == "IDENTITY_INSUFFICIENT"
+    assert outbound.sent == []
+
+
+async def test_t2_identity_cannot_use_foreign_resource(
+    app_pool: AsyncConnectionPool,
+    admin_pool: AsyncConnectionPool,
+    settings: Settings,
+) -> None:
+    tenant = await create_tenant(admin_pool, "Identity Runtime", suffixes=("a",))
+    version_id = await seed_tool(
+        admin_pool,
+        tenant,
+        identity_level="T2",
+        ownership_required=True,
+        resource_param="order_id",
+    )
+    agent = await seed_agent_with_tools(
+        admin_pool, tenant, tool_version_id=version_id
+    )
+    conversation_id = await seed_conversation(admin_pool, tenant)
+    contact_id = await _link_contact(admin_pool, tenant, conversation_id)
+    await _seed_identity(admin_pool, settings, tenant, contact_id, resources=("A9",))
+    model = ScriptedModel([_tool_call(), _text()])
+    outbound = FakeOutbound()
+
+    await service(app_pool, settings, model, outbound).handle_requested(
+        run_event(tenant, conversation_id=conversation_id, agent_id=agent["agent_id"])
+    )
+    run = await fetch_one(admin_pool, "SELECT * FROM agent.agent_runs")
+
+    assert run is not None
+    assert run["tool_calls"][0]["state"] == "DENIED"
+    assert run["tool_calls"][0]["denyCode"] == "RESOURCE_NOT_OWNED"
+    assert outbound.sent == []

@@ -540,6 +540,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/identity/widget/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 用 Widget HMAC 建立或刷新 T1 身份链接 */
+        post: operations["verifyWidgetIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/enterprise/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 验证企业 ES256 凭证并建立 T1/T2 身份链接 */
+        post: operations["verifyEnterpriseIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/identity/enterprise/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 用企业撤销凭证失效该客户在该 Workspace 的身份链接 */
+        post: operations["revokeEnterpriseIdentity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/identity-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** 身份配置（企业 issuer 与 Widget 密钥状态） */
+        get: operations["getIdentityConfig"];
+        /** 配置企业 issuer 与 Widget 密钥（密钥只写不回显） */
+        put: operations["putIdentityConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/identity-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** 工作空间的身份链接 */
+        get: operations["listIdentityLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{id}/identity-links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+                linkId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 吊销身份链接 */
+        delete: operations["revokeIdentityLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -633,6 +743,79 @@ export interface components {
             header_name?: string;
             header_prefix?: string;
             allowed_host: string;
+        };
+        IdentityVerifyResult: {
+            /** Format: uuid */
+            linkId: string;
+            /** @enum {string} */
+            trustLevel: "T1" | "T2";
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        WidgetVerifyRequest: {
+            /** Format: uuid */
+            workspace_id: string;
+            /** Format: uuid */
+            channel_id: string;
+            external_contact_id: string;
+            identifier: string;
+            timestamp: number;
+            signature: string;
+            nonce: string;
+        };
+        EnterpriseVerifyRequest: {
+            /** Format: uuid */
+            workspace_id: string;
+            credential: string;
+            /** Format: uuid */
+            conversation_id?: string | null;
+            /** Format: uuid */
+            contact_id?: string | null;
+            /** Format: uuid */
+            channel_id?: string | null;
+            external_contact_id?: string | null;
+        };
+        EnterpriseRevokeRequest: {
+            /** Format: uuid */
+            workspace_id: string;
+            credential: string;
+        };
+        IdentityConfigRequest: {
+            issuers?: components["schemas"]["IssuerConfig"][];
+            widget_secrets?: {
+                /** Format: uuid */
+                channel_id: string;
+                secret: string;
+            }[];
+        };
+        IdentityConfig: {
+            issuers: components["schemas"]["IssuerConfig"][];
+            widgetSecrets: {
+                /** Format: uuid */
+                channelId: string;
+                configured: boolean;
+            }[];
+        };
+        IssuerConfig: {
+            issuer: string;
+            jwksUrl: string;
+            algorithms?: string[];
+        };
+        IdentityLink: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            contactId: string;
+            /** Format: uuid */
+            customerIdentityId?: string;
+            /** @enum {string} */
+            source: "widget_hmac" | "enterprise_sso" | "otp";
+            /** Format: date-time */
+            verifiedAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** @enum {string} */
+            status: "active" | "expired" | "revoked";
         };
         KnowledgeBase: {
             /** Format: uuid */
@@ -2342,6 +2525,207 @@ export interface operations {
             path: {
                 id: components["parameters"]["ResourceId"];
                 credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已吊销 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    verifyWidgetIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description 验证结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityVerifyResult"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    verifyEnterpriseIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterpriseVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description 验证结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityVerifyResult"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    revokeEnterpriseIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnterpriseRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description 已撤销 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            revoked: boolean;
+                        };
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getIdentityConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 身份配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityConfig"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putIdentityConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description 更新后的身份配置 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityConfig"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listIdentityLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 身份链接列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IdentityLink"][];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    revokeIdentityLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+                linkId: string;
             };
             cookie?: never;
         };

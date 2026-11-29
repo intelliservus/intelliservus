@@ -47,6 +47,7 @@ class ToolVersionRecord:
     risk_level: str
     identity_level: str | None
     ownership_required: bool
+    resource_param: str | None
     timeout_ms: int
     retry_policy: dict[str, Any]
     checksum: str
@@ -65,6 +66,7 @@ class ToolVersionRecord:
             "riskLevel": self.risk_level,
             "identityLevel": self.identity_level,
             "ownershipRequired": self.ownership_required,
+            "resourceParam": self.resource_param,
             "timeoutMs": self.timeout_ms,
             "retryPolicy": self.retry_policy,
             "checksum": self.checksum,
@@ -193,6 +195,7 @@ def _version(row: dict[str, Any]) -> ToolVersionRecord:
         risk_level=str(row["risk_level"]),
         identity_level=row["identity_level"],
         ownership_required=bool(row["ownership_required"]),
+        resource_param=row["resource_param"],
         timeout_ms=int(row["timeout_ms"]),
         retry_policy=dict(row["retry_policy"]),
         checksum=str(row["checksum"]),
@@ -249,7 +252,7 @@ _TOOL_COLUMNS = "id, tenant_id, workspace_id, name, description, status, created
 _VERSION_COLUMNS = (
     "id, tool_id, tenant_id, workspace_id, version_no, method, url_template, "
     "request_schema, response_schema, response_fields, risk_level, identity_level, "
-    "ownership_required, timeout_ms, retry_policy, checksum, created_at"
+    "ownership_required, resource_param, timeout_ms, retry_policy, checksum, created_at"
 )
 _CREDENTIAL_COLUMNS = (
     "id, tool_id, tenant_id, workspace_id, mask, header_name, header_prefix, "
@@ -343,6 +346,7 @@ class ToolVersionsRepository(Repository):
         risk_level: str,
         identity_level: str | None,
         ownership_required: bool,
+        resource_param: str | None,
         timeout_ms: int,
         retry_policy: dict[str, Any],
         checksum: str,
@@ -355,10 +359,10 @@ class ToolVersionsRepository(Repository):
                 INSERT INTO tooling.tool_versions
                   (id, tool_id, tenant_id, workspace_id, version_no, method,
                    url_template, request_schema, response_schema, response_fields,
-                   risk_level, identity_level, ownership_required, timeout_ms,
-                   retry_policy, checksum, created_by)
+                   risk_level, identity_level, ownership_required, resource_param,
+                   timeout_ms, retry_policy, checksum, created_by)
                 SELECT %s, %s, %s, %s, COALESCE(MAX(version_no), 0) + 1, %s, %s,
-                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
                   FROM tooling.tool_versions WHERE tool_id = %s
                 RETURNING {_VERSION_COLUMNS}
                 """,
@@ -375,6 +379,7 @@ class ToolVersionsRepository(Repository):
                     risk_level,
                     identity_level,
                     ownership_required,
+                    resource_param,
                     timeout_ms,
                     Jsonb(retry_policy),
                     checksum,

@@ -105,6 +105,7 @@ async def _seed(
             risk_level=risk_level,
             identity_level=identity_level,
             ownership_required=ownership_required,
+            resource_param=None,
             timeout_ms=1000,
             retry_policy={"max_attempts": 1, "backoff_ms": 0},
             checksum="sha256:test",

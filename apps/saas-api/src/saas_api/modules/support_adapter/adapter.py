@@ -27,6 +27,7 @@ class NormalizedEvent:
     external_message_id: str | None
     external_conversation_id: str | None
     sender_type: str | None
+    sender_id: str | None
     message_type: str | None
     private: bool
     provider_created_at: datetime | None
@@ -53,6 +54,7 @@ def to_standard_event(
         external_message_id=_optional_str(payload.get("id")),
         external_conversation_id=_optional_str(payload.get("conversation_id")),
         sender_type=_optional_str(payload.get("sender_type")),
+        sender_id=_optional_str(payload.get("sender_id")),
         message_type=None if message_type is None else str(message_type),
         private=bool(payload.get("private", False)),
         provider_created_at=provider_time,

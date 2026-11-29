@@ -19,6 +19,7 @@ class CreateToolVersionRequest(BaseModel):
     risk_level: Literal["R0", "R1", "R2", "R3"]
     identity_level: Literal["T0", "T1", "T2", "T3"] | None = None
     ownership_required: bool = False
+    resource_param: str | None = Field(default=None, max_length=100)
     timeout_ms: int = Field(default=15000, ge=100, le=60000)
     retry_policy: dict[str, Any] = Field(
         default_factory=lambda: {"max_attempts": 1}

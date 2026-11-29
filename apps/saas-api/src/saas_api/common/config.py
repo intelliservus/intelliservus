@@ -57,6 +57,10 @@ class Settings(BaseModel):
     ingest_url_max_bytes: int = 5_242_880
     ingest_url_timeout_seconds: int = 15
     ingest_robots_check: bool = True
+    identity_audience: str = "ai-support-runtime"
+    identity_jwks_ttl_seconds: int = 300
+    identity_jwks_max_bytes: int = 65_536
+    identity_widget_window_seconds: int = 300
 
     @field_validator("jwt_secret")
     @classmethod
@@ -175,6 +179,16 @@ def load_config(env: Mapping[str, str] | None = None) -> Settings:
             source, "INGEST_URL_TIMEOUT_SECONDS", 15, problems
         ),
         ingest_robots_check=source.get("INGEST_ROBOTS_CHECK", "true") == "true",
+        identity_audience=source.get("IDENTITY_AUDIENCE", "ai-support-runtime"),
+        identity_jwks_ttl_seconds=_positive_int(
+            source, "IDENTITY_JWKS_TTL_SECONDS", 300, problems
+        ),
+        identity_jwks_max_bytes=_positive_int(
+            source, "IDENTITY_JWKS_MAX_BYTES", 65_536, problems
+        ),
+        identity_widget_window_seconds=_positive_int(
+            source, "IDENTITY_WIDGET_WINDOW_SECONDS", 300, problems
+        ),
     )
 
 

@@ -89,6 +89,15 @@ class ToolingService:
             ):
                 if schema.get("type") != "object":
                     raise ToolDefinitionError(f"{label} must declare type=object")
+            properties = request_schema.get("properties") or {}
+            if body.ownership_required and not body.resource_param:
+                raise ToolDefinitionError(
+                    "resource_param is required when ownership is required"
+                )
+            if body.resource_param and body.resource_param not in properties:
+                raise ToolDefinitionError(
+                    "resource_param must be a property of request_schema"
+                )
             retry_policy = _normalize_retry_policy(body.retry_policy)
             response_fields = _normalize_fields(body.response_fields)
         except (ToolDefinitionError, ToolSchemaError) as exc:
@@ -103,6 +112,7 @@ class ToolingService:
             "risk_level": body.risk_level,
             "identity_level": body.identity_level,
             "ownership_required": body.ownership_required,
+            "resource_param": body.resource_param,
             "timeout_ms": body.timeout_ms,
             "retry_policy": retry_policy,
         }
@@ -119,6 +129,7 @@ class ToolingService:
                 risk_level=body.risk_level,
                 identity_level=body.identity_level,
                 ownership_required=body.ownership_required,
+                resource_param=body.resource_param,
                 timeout_ms=body.timeout_ms,
                 retry_policy=retry_policy,
                 checksum=checksum(payload),

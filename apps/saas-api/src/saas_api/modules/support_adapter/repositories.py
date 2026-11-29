@@ -258,6 +258,102 @@ class OutboxRepository(Repository):
             return cur.rowcount
 
 
+@dataclass(frozen=True)
+class ContactRecord:
+    id: str
+    tenant_id: str
+    workspace_id: str
+    channel_id: str
+    external_contact_id: str
+    display_name: str | None
+    identifiers: dict[str, Any]
+
+
+class ContactsRepository(Repository):
+    async def ensure(
+        self,
+        *,
+        tenant_id: str,
+        workspace_id: str,
+        channel_id: str,
+        external_contact_id: str,
+        display_name: str | None = None,
+        identifiers: dict[str, Any] | None = None,
+    ) -> str:
+        contact_id = str(uuid4())
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO support.support_contacts
+                  (id, tenant_id, workspace_id, channel_id, external_contact_id,
+                   display_name, identifiers)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (channel_id, external_contact_id) DO UPDATE
+                   SET display_name = COALESCE(
+                         EXCLUDED.display_name, support_contacts.display_name
+                       ),
+                       identifiers = support_contacts.identifiers
+                                     || EXCLUDED.identifiers,
+                       updated_at = now()
+                RETURNING id
+                """,
+                [
+                    contact_id,
+                    tenant_id,
+                    workspace_id,
+                    channel_id,
+                    external_contact_id,
+                    display_name,
+                    Jsonb(identifiers or {}),
+                ],
+            )
+            row = await cur.fetchone()
+        if row is None:
+            raise RuntimeError("contact upsert returned no row")
+        return str(row[0])
+
+    async def find_by_external(
+        self, channel_id: str, external_contact_id: str
+    ) -> ContactRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, tenant_id, workspace_id, channel_id, external_contact_id,
+                       display_name, identifiers
+                  FROM support.support_contacts
+                 WHERE channel_id = %s AND external_contact_id = %s
+                """,
+                [channel_id, external_contact_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _contact(row)
+
+    async def find_by_id(self, contact_id: str) -> ContactRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, tenant_id, workspace_id, channel_id, external_contact_id,
+                       display_name, identifiers
+                  FROM support.support_contacts WHERE id = %s
+                """,
+                [contact_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None else _contact(row)
+
+
+def _contact(row: dict[str, Any]) -> ContactRecord:
+    return ContactRecord(
+        id=str(row["id"]),
+        tenant_id=str(row["tenant_id"]),
+        workspace_id=str(row["workspace_id"]),
+        channel_id=str(row["channel_id"]),
+        external_contact_id=str(row["external_contact_id"]),
+        display_name=row["display_name"],
+        identifiers=dict(row["identifiers"] or {}),
+    )
+
+
 class ConversationsRepository(Repository):
     async def ensure(
         self,
@@ -299,6 +395,25 @@ class ConversationsRepository(Repository):
         if row is None:
             raise RuntimeError("conversation conflict without existing row")
         return str(row[0])
+
+    async def set_contact(self, conversation_id: str, contact_id: str) -> None:
+        await self.conn.execute(
+            """
+            UPDATE support.conversations
+               SET contact_id = COALESCE(contact_id, %s), updated_at = now()
+             WHERE id = %s
+            """,
+            [contact_id, conversation_id],
+        )
+
+    async def find_contact_id(self, conversation_id: str) -> str | None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT contact_id FROM support.conversations WHERE id = %s",
+                [conversation_id],
+            )
+            row = await cur.fetchone()
+        return None if row is None or row[0] is None else str(row[0])
 
 
 class MessagesRepository(Repository):

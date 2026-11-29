@@ -4,6 +4,7 @@ import hashlib
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+from psycopg.errors import ForeignKeyViolation
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.logging import JsonLogger
@@ -11,6 +12,7 @@ from ...database.transaction import tenant_context
 from .adapter import MESSAGE_EVENTS, should_filter, to_standard_event
 from .mapping import MappingResolver, Unresolved
 from .repositories import (
+    ContactsRepository,
     ConversationsRepository,
     MessageProcessingRepository,
     MessagesRepository,
@@ -20,6 +22,8 @@ from .repositories import (
 )
 
 ProcessingOutcome = Literal["filtered", "pending_mapping", "published", "skipped_duplicate"]
+
+CONTACT_EVENTS = frozenset({"contact_created", "contact_updated"})
 
 PROCESSING_TYPE_AGENT_RUN = "agent_run"
 AGENT_RUN_REQUESTED = "agent.run.requested"
@@ -90,6 +94,31 @@ class SupportAdapterService:
         external_message_id = normalized.external_message_id
         external_conversation_id = normalized.external_conversation_id
         if (
+            normalized.raw_event_type in CONTACT_EVENTS
+            and mapping.channel_id is not None
+            and external_message_id is not None
+        ):
+            identifier = record.payload.get("contact_identifier")
+            async with tenant_context(self._pool, mapping.tenant_id) as conn:
+                try:
+                    async with conn.transaction():
+                        await ContactsRepository(conn).ensure(
+                            tenant_id=mapping.tenant_id,
+                            workspace_id=mapping.workspace_id,
+                            channel_id=mapping.channel_id,
+                            external_contact_id=external_message_id,
+                            display_name=record.payload.get("contact_name"),
+                            identifiers=(
+                                {} if identifier is None else {"identifier": str(identifier)}
+                            ),
+                        )
+                except ForeignKeyViolation:
+                    self._logger.warn(
+                        "CONTACT_CHANNEL_INVALID",
+                        "channel does not exist for contact event",
+                        support_event_id=record.id,
+                    )
+        if (
             normalized.raw_event_type not in MESSAGE_EVENTS
             or external_message_id is None
             or external_conversation_id is None
@@ -111,6 +140,25 @@ class SupportAdapterService:
                 channel_id=mapping.channel_id,
                 provider_created_at=normalized.provider_created_at,
             )
+            if normalized.sender_id and mapping.channel_id is not None:
+                try:
+                    async with conn.transaction():
+                        contact_id = await ContactsRepository(conn).ensure(
+                            tenant_id=mapping.tenant_id,
+                            workspace_id=mapping.workspace_id,
+                            channel_id=mapping.channel_id,
+                            external_contact_id=normalized.sender_id,
+                            identifiers={"sender_id": normalized.sender_id},
+                        )
+                        await ConversationsRepository(conn).set_contact(
+                            conversation_id, contact_id
+                        )
+                except ForeignKeyViolation:
+                    self._logger.warn(
+                        "CONTACT_CHANNEL_INVALID",
+                        "channel does not exist for inbound message",
+                        support_event_id=record.id,
+                    )
             message_id = await MessagesRepository(conn).ensure(
                 tenant_id=mapping.tenant_id,
                 workspace_id=mapping.workspace_id,

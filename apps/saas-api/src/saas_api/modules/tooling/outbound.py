@@ -301,6 +301,10 @@ async def _system_resolver(host: str, port: int) -> list[str]:
     return await asyncio.to_thread(_resolve)
 
 
+def is_public_address(address: str) -> bool:
+    return _is_public(address)
+
+
 def _dedupe(addresses: list[str]) -> list[str]:
     seen: list[str] = []
     for address in addresses:

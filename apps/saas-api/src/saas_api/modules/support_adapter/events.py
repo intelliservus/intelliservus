@@ -38,6 +38,8 @@ def project_event(payload: dict[str, Any]) -> dict[str, Any]:
         "status": payload.get("status"),
         "created_at": payload.get("created_at"),
         "content": payload.get("content"),
+        "contact_identifier": payload.get("identifier"),
+        "contact_name": payload.get("name"),
     }
 
 

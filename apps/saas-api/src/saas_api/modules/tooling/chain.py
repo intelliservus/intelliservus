@@ -55,6 +55,7 @@ class ValidationContext:
     binding: BindingRecord | None
     params: dict[str, Any]
     customer_ref: str | None = None
+    conversation_id: str | None = None
     resource_ref: str | None = None
     existing: ExecutionRecord | None = None
 
@@ -89,13 +90,19 @@ async def evaluate(
     if tool.workspace_id != context.workspace_id or version.workspace_id != context.workspace_id:
         return ChainResult(failure(3), None, None, None)
 
+    resource_ref = context.resource_ref
+    if resource_ref is None and version.resource_param:
+        raw_resource = context.params.get(version.resource_param)
+        if raw_resource is not None:
+            resource_ref = str(raw_resource)
     identity_context = IdentityContext(
         tenant_id=context.tenant_id,
         workspace_id=context.workspace_id,
         customer_ref=context.customer_ref,
         identity_level=version.identity_level,
         ownership_required=version.ownership_required,
-        resource_ref=context.resource_ref,
+        conversation_id=context.conversation_id,
+        resource_ref=resource_ref,
     )
     identity_decision = await identity.check_identity(identity_context)
     if not identity_decision.allowed:

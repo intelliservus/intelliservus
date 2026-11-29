@@ -51,6 +51,7 @@ async def _create_version(
             risk_level="R1",
             identity_level=None,
             ownership_required=False,
+            resource_param=None,
             timeout_ms=15000,
             retry_policy={"max_attempts": 1},
             checksum="sha256:test",

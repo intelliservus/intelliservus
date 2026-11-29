@@ -55,7 +55,7 @@ class FakeChatwoot:
 
     async def create_inbox(self, **kwargs: Any) -> dict[str, Any]:
         self._maybe_fail("create_inbox")
-        return {"id": 55}
+        return {"id": 55, "hmac_token": "inbox-hmac-token"}
 
     async def create_webhook(self, **kwargs: Any) -> dict[str, Any]:
         self._maybe_fail("create_webhook")
@@ -143,6 +143,23 @@ async def test_full_provision_activates_mapping_and_backfills(
     assert (
         store.decrypt(scope=SECRET_SCOPE_WEBHOOK, ref_key="101", ciphertext=secret.ciphertext)
         == fake.webhook_secret
+    )
+
+    channel_id = (await fetch_one(admin_pool, "SELECT id FROM support.channels"))["id"]
+    widget = await fetch_one(
+        admin_pool,
+        "SELECT ciphertext FROM integration.secrets "
+        "WHERE scope = 'widget_hmac' AND ref_key = %s",
+        [str(channel_id)],
+    )
+    assert widget is not None
+    assert (
+        store.decrypt(
+            scope="widget_hmac",
+            ref_key=str(channel_id),
+            ciphertext=bytes(widget["ciphertext"]),
+        )
+        == "inbox-hmac-token"
     )
 
 

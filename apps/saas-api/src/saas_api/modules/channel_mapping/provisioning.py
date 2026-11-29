@@ -125,6 +125,7 @@ class ProvisioningService:
                 step = "inbox"
 
             token: str | None = None
+            widget_secret: str | None = None
             if step in ("inbox", "webhook"):
                 token = await client.issue_user_token(str(state["user_id"]))
 
@@ -135,6 +136,9 @@ class ProvisioningService:
                     token=token or "",
                 )
                 state["inbox_id"] = str(inbox["id"])
+                hmac_token = inbox.get("hmac_token")
+                if isinstance(hmac_token, str) and hmac_token:
+                    widget_secret = hmac_token
                 await self._save(mapping_id, "webhook", state=state)
                 step = "webhook"
 
@@ -163,7 +167,11 @@ class ProvisioningService:
             await client.aclose()
 
         await self._activate(
-            mapping, account_id or "", state, display_name=display_name
+            mapping,
+            account_id or "",
+            state,
+            display_name=display_name,
+            widget_secret=widget_secret,
         )
         self._logger.info(
             "CHANNEL_PROVISIONED",
@@ -182,18 +190,46 @@ class ProvisioningService:
         state: dict[str, Any],
         *,
         display_name: str | None = None,
+        widget_secret: str | None = None,
     ) -> None:
         async with tenant_context(self._pool, None) as conn:
             mappings = MappingsRepository(conn)
             await mappings.save_step(mapping.id, step="done", state=state)
             await mappings.bind_account(mapping.id, status="active", account_id=account_id)
             if state.get("inbox_id"):
-                await ChannelsRepository(conn).create(
+                channels = ChannelsRepository(conn)
+                channel_id = await channels.create(
                     tenant_id=mapping.tenant_id,
                     workspace_id=mapping.workspace_id,
                     inbox_id=str(state["inbox_id"]),
                     display_name=display_name or "AI Inbox",
                 )
+                if channel_id is None:
+                    existing = await channels.list_for_workspace(mapping.workspace_id)
+                    channel_id = next(
+                        (
+                            channel.id
+                            for channel in existing
+                            if channel.inbox_id == str(state["inbox_id"])
+                        ),
+                        None,
+                    )
+                if (
+                    widget_secret
+                    and channel_id
+                    and self._secret_store is not None
+                ):
+                    ciphertext = self._secret_store.encrypt(
+                        scope="widget_hmac",
+                        ref_key=channel_id,
+                        plaintext=widget_secret,
+                    )
+                    await SecretsRepository(conn).upsert(
+                        scope="widget_hmac",
+                        ref_key=channel_id,
+                        ciphertext=ciphertext,
+                        key_version=1,
+                    )
             await OutboxRepository(conn).enqueue(
                 event_type=MAPPING_BACKFILL_EVENT,
                 payload={"account_id": account_id},

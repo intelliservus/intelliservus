@@ -27,6 +27,9 @@ Call = Callable[..., Awaitable[Response]]
 
 TRUNCATE_SQL = """
 TRUNCATE analytics.usage_ledger,
+         identity.verifications, identity.contact_identity_links,
+         identity.trust_configs, identity.identity_credentials,
+         identity.customer_identities, support.support_contacts,
          tooling.tool_executions, tooling.agent_tool_bindings,
          tooling.tool_credentials, tooling.tool_versions, tooling.tools,
          audit.outbound_request_audits,

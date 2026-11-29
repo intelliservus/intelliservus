@@ -170,3 +170,44 @@ async def test_agent_role_cannot_manage_tools(
 
     assert forbidden.status_code == 403
     assert readable.status_code == 200
+
+
+async def test_ownership_requires_resource_param_in_schema(
+    db_call: Any, admin_pool: AsyncConnectionPool, password_hash: str
+) -> None:
+    tenant, token = await setup(db_call, admin_pool, password_hash)
+    workspace_id = tenant["workspace_ids"][0]
+    tool_id = (await create_tool(db_call, token, workspace_id)).json()["data"]["id"]
+
+    bound = await db_call(
+        "POST",
+        VERSIONS_PATH.format(tool_id),
+        headers=auth(token),
+        json={
+            **VERSION_BODY,
+            "ownership_required": True,
+            "resource_param": "order_id",
+        },
+    )
+    missing = await db_call(
+        "POST",
+        VERSIONS_PATH.format(tool_id),
+        headers=auth(token),
+        json={**VERSION_BODY, "ownership_required": True},
+    )
+    unknown = await db_call(
+        "POST",
+        VERSIONS_PATH.format(tool_id),
+        headers=auth(token),
+        json={
+            **VERSION_BODY,
+            "ownership_required": True,
+            "resource_param": "missing_field",
+        },
+    )
+
+    assert bound.status_code == 201
+    assert bound.json()["data"]["ownershipRequired"] is True
+    assert bound.json()["data"]["resourceParam"] == "order_id"
+    assert missing.status_code == 400
+    assert unknown.status_code == 400

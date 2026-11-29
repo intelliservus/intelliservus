@@ -14,8 +14,9 @@ from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
 from ..audit.service import AuditService
 from ..channel_mapping.secrets import SecretStore, SecretStoreError
+from ..identity.service import IdentityService
 from .chain import ChainResult, ValidationContext, evaluate
-from .identity import ConservativeIdentityCheck, IdentityCheck
+from .identity import IdentityCheck
 from .model import MOCK, idempotency_key
 from .outbound import (
     OutboundBlocked,
@@ -74,7 +75,7 @@ class ToolExecutor:
         self._pool = pool
         self._settings = settings
         self._logger = logger
-        self._identity = identity or ConservativeIdentityCheck()
+        self._identity = identity or IdentityService(pool, settings, logger)
         self._outbound = outbound or RestrictedHttpConnector(pool, logger)
         self._secret_store = secret_store
         self._audit = AuditService(pool, logger)
@@ -121,6 +122,7 @@ class ToolExecutor:
             binding=binding,
             params=params,
             customer_ref=customer_ref,
+            conversation_id=conversation_id,
             resource_ref=resource_ref,
             existing=existing,
         )

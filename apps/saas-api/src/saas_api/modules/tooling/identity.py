@@ -11,6 +11,7 @@ class IdentityContext:
     customer_ref: str | None
     identity_level: str | None
     ownership_required: bool
+    conversation_id: str | None = None
     resource_ref: str | None = None
 
 
