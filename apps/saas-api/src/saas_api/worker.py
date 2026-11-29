@@ -5,6 +5,7 @@ import random
 import signal
 import socket
 import sys
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -15,6 +16,7 @@ from .common.config import Settings, load_config
 from .common.logging import JsonLogger
 from .database.pool import create_pool
 from .database.transaction import tenant_context
+from .modules.agent_runtime.repositories import AgentRunsRepository
 from .modules.agent_runtime.service import AgentRunHandler, AgentRunService
 from .modules.channel_mapping.handlers import BackfillHandler, ProvisioningHandler
 from .modules.channel_mapping.provisioning import ProvisioningService
@@ -61,6 +63,7 @@ class Worker:
         self._jitter_ratio = jitter_ratio
         self._lease_seconds = lease_seconds
         self._handlers = handlers or {}
+        self._last_run_reclaim = 0.0
 
     async def reclaim_stale(self) -> int:
         async with tenant_context(self._pool, None) as conn:
@@ -76,10 +79,26 @@ class Worker:
             )
         return reclaimed
 
+    async def reclaim_runs(self) -> int:
+        async with tenant_context(self._pool, None) as conn:
+            reclaimed = await AgentRunsRepository(conn).reclaim_expired()
+        if reclaimed:
+            self._logger.warn(
+                "RUN_RECLAIMED",
+                "expired runs marked RUN_TIMEOUT",
+                None,
+                count=reclaimed,
+            )
+        return reclaimed
+
     async def process_once(self) -> bool:
         async with tenant_context(self._pool, None) as conn:
             event = await OutboxRepository(conn).claim_one(self._worker_id)
         if event is None:
+            now = time.monotonic()
+            if now - self._last_run_reclaim >= 60:
+                self._last_run_reclaim = now
+                await self.reclaim_runs()
             return False
 
         try:
@@ -199,6 +218,7 @@ async def _run(settings: Settings, logger: JsonLogger, worker_id: str) -> None:
     try:
         logger.info("WORKER_STARTED", "worker started", None, worker_id=worker_id)
         await worker.reclaim_stale()
+        await worker.reclaim_runs()
         await worker.run(stop)
     finally:
         await pool.close()

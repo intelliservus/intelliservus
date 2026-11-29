@@ -10,12 +10,14 @@ from test_knowledge_retrieval import seed_kb_version
 
 from saas_api.common.config import Settings
 from saas_api.common.logging import JsonLogger
+from saas_api.database.transaction import tenant_context
 from saas_api.modules.agent_management.repositories import (
     AgentsRepository,
     AgentVersionsRepository,
 )
 from saas_api.modules.agent_management.snapshot import checksum, normalize
 from saas_api.modules.agent_runtime.model import ModelRequest, ModelResult, ModelUnavailable
+from saas_api.modules.agent_runtime.repositories import AgentRunsRepository
 from saas_api.modules.agent_runtime.service import AgentRunService
 from saas_api.modules.support_adapter.repositories import OutboxEvent
 from support import create_tenant, execute, fetch_all, fetch_one, insert_returning
@@ -293,9 +295,17 @@ async def test_unfinished_run_is_resumed(
         )
     )
 
-    assert outcome == "succeeded"
+    assert outcome == "skipped"
     runs = await fetch_all(admin_pool, "SELECT state FROM agent.agent_runs")
-    assert runs == [{"state": "succeeded"}]
+    assert runs == [{"state": "running"}]
+
+    async with tenant_context(admin_pool, tenant["tenant_id"]) as conn:
+        reclaimed = await AgentRunsRepository(conn).reclaim_expired()
+    runs = await fetch_all(
+        admin_pool, "SELECT state, error_code FROM agent.agent_runs"
+    )
+    assert reclaimed == 1
+    assert runs == [{"state": "failed", "error_code": "RUN_TIMEOUT"}]
 
 
 async def test_agent_without_published_version_is_skipped(

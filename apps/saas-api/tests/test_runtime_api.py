@@ -138,3 +138,63 @@ async def test_requires_authentication(db_call: Any, clean_db: None) -> None:
     response = await db_call("GET", PATH.format(uuid4()))
 
     assert response.status_code == 401
+
+
+async def test_cancel_run_endpoint(
+    db_call: Any, admin_pool: AsyncConnectionPool, password_hash: str
+) -> None:
+
+    from support import fetch_one
+
+    tenant = await create_tenant(admin_pool, "Cancel Tenant", suffixes=("a",))
+    token = await login_tenant_member(
+        db_call, admin_pool, password_hash, tenant, email="cancel-admin@test.local"
+    )
+    agent_id = str(uuid4())
+    version_id = str(uuid4())
+    run_id = str(uuid4())
+    await execute(
+        admin_pool,
+        "INSERT INTO agent.agents (id, tenant_id, workspace_id, name, status) "
+        "VALUES (%s, %s, %s, 'Support', 'active')",
+        [agent_id, tenant["tenant_id"], tenant["workspace_ids"][0]],
+    )
+    await execute(
+        admin_pool,
+        """
+        INSERT INTO agent.agent_versions
+          (id, agent_id, tenant_id, workspace_id, version_no, snapshot_json, checksum)
+        VALUES (%s, %s, %s, %s, 1, '{}'::jsonb, 'sha256:seed')
+        """,
+        [version_id, agent_id, tenant["tenant_id"], tenant["workspace_ids"][0]],
+    )
+    await execute(
+        admin_pool,
+        """
+        INSERT INTO agent.agent_runs
+          (id, tenant_id, workspace_id, conversation_id, input_message_id,
+           agent_id, agent_version_id, state, trace_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, 'queued', 'trace-1')
+        """,
+        [
+            run_id,
+            tenant["tenant_id"],
+            tenant["workspace_ids"][0],
+            str(uuid4()),
+            str(uuid4()),
+            agent_id,
+            version_id,
+        ],
+    )
+
+    first = await db_call(
+        "POST", f"{PATH.format(run_id)}/cancel", headers=auth(token)
+    )
+    second = await db_call(
+        "POST", f"{PATH.format(run_id)}/cancel", headers=auth(token)
+    )
+
+    assert first.status_code == 204
+    assert second.status_code == 409
+    row = await fetch_one(admin_pool, "SELECT state FROM agent.agent_runs")
+    assert row == {"state": "cancelled"}

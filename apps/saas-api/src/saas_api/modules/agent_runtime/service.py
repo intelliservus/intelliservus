@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from psycopg_pool import AsyncConnectionPool
@@ -21,7 +22,7 @@ from .context import load_history
 from .delivery import DraftService
 from .graph import build_graph
 from .model import ModelClient, ModelRequest, ModelResult
-from .repositories import AgentRunsRepository
+from .repositories import AgentRunsRepository, StaleRunWrite
 from .tooling import RuntimeToolRunner, load_runtime_tools, tool_executor_for
 
 
@@ -48,6 +49,9 @@ class AgentRunService:
         self._tool_executor = tool_executor
         self._draft_service = draft_service
         self._handoff_service = handoff_service
+        from ..audit.service import AuditService
+
+        self._audit = AuditService(pool, logger)
 
     async def handle_requested(self, event: OutboxEvent) -> str:
         payload = event.payload
@@ -93,12 +97,7 @@ class AgentRunService:
                 existing = await AgentRunsRepository(conn).find_by_input(
                     str(message_id), version.id
                 )
-            if existing is None or existing.state in (
-                "succeeded",
-                "failed",
-                "cancelled",
-                "superseded",
-            ):
+            if existing is None or existing.state != "queued":
                 self._logger.info(
                     "AGENT_RUN_DUPLICATE",
                     "run already exists for this message and version",
@@ -110,9 +109,21 @@ class AgentRunService:
             run_id = existing.id
 
         async with tenant_context(self._pool, tenant_id) as conn:
-            await AgentRunsRepository(conn).mark_running(run_id)
+            repo = AgentRunsRepository(conn)
+            token = await repo.claim(run_id, worker_id="saas-worker")
+            if token is None:
+                self._logger.info(
+                    "AGENT_RUN_SKIPPED",
+                    "run could not be claimed",
+                    None,
+                    run_id=run_id,
+                )
+                return "skipped"
             history = await load_history(conn, str(conversation_id))
             runtime_tools = await load_runtime_tools(conn, version.snapshot)
+        heartbeat = asyncio.create_task(
+            self._heartbeat(tenant_id, run_id, token)
+        )
 
         snapshot = version.snapshot
         sources: list[dict[str, Any]] = []
@@ -156,18 +167,21 @@ class AgentRunService:
                 trace_id=event.trace_id,
                 tools=runtime_tools,
             )
-        result = await build_graph(client).ainvoke(
-            {
-                "instructions": str(snapshot.get("instructions") or ""),
-                "sop": snapshot.get("sop"),
-                "model": snapshot.get("model") or {},
-                "fallback_model": self._settings.model_name,
-                "history": history,
-                "sources": sources,
-                "tools": [tool.spec for tool in runtime_tools.values()],
-                "tool_runner": runner,
-            }
-        )
+        try:
+            result = await build_graph(client).ainvoke(
+                {
+                    "instructions": str(snapshot.get("instructions") or ""),
+                    "sop": snapshot.get("sop"),
+                    "model": snapshot.get("model") or {},
+                    "fallback_model": self._settings.model_name,
+                    "history": history,
+                    "sources": sources,
+                    "tools": [tool.spec for tool in runtime_tools.values()],
+                    "tool_runner": runner,
+                }
+            )
+        finally:
+            heartbeat.cancel()
 
         draft = result.get("output_draft")
         error_code = result.get("error_code")
@@ -175,32 +189,42 @@ class AgentRunService:
         truncated_messages = int(result.get("truncated_messages", 0))
         tool_summaries = list(result.get("tool_summaries") or [])
 
-        async with tenant_context(self._pool, tenant_id) as conn:
-            repo = AgentRunsRepository(conn)
-            await repo.set_tool_calls(run_id, tool_summaries)
-            if error_code or not draft:
-                await repo.mark_failed(
-                    run_id,
-                    error_code=str(error_code or "MODEL_UNAVAILABLE"),
-                    context_truncated=truncated,
-                    truncated_messages=truncated_messages,
-                    citations=sources,
-                    retrieval=retrieval_meta,
-                )
-                outcome = "failed"
-            else:
-                await repo.mark_succeeded(
-                    run_id,
-                    output_draft=str(draft),
-                    model=_optional_str(result.get("model_name")),
-                    input_tokens=int(result.get("input_tokens", 0)),
-                    output_tokens=int(result.get("output_tokens", 0)),
-                    context_truncated=truncated,
-                    truncated_messages=truncated_messages,
-                    citations=sources,
-                    retrieval=retrieval_meta,
-                )
-                outcome = "succeeded"
+        try:
+            async with tenant_context(self._pool, tenant_id) as conn:
+                repo = AgentRunsRepository(conn)
+                await repo.set_tool_calls(run_id, tool_summaries, token=token)
+                if error_code or not draft:
+                    await repo.mark_failed(
+                        run_id,
+                        error_code=str(error_code or "MODEL_UNAVAILABLE"),
+                        context_truncated=truncated,
+                        truncated_messages=truncated_messages,
+                        citations=sources,
+                        retrieval=retrieval_meta,
+                        token=token,
+                    )
+                    outcome = "failed"
+                else:
+                    await repo.mark_succeeded(
+                        run_id,
+                        output_draft=str(draft),
+                        model=_optional_str(result.get("model_name")),
+                        input_tokens=int(result.get("input_tokens", 0)),
+                        output_tokens=int(result.get("output_tokens", 0)),
+                        context_truncated=truncated,
+                        truncated_messages=truncated_messages,
+                        citations=sources,
+                        retrieval=retrieval_meta,
+                        token=token,
+                    )
+                    outcome = "succeeded"
+        except StaleRunWrite:
+            self._logger.warn(
+                "RUN_STALE_WRITE",
+                "run was taken over or cancelled",
+                run_id=run_id,
+            )
+            return "stale"
 
         autonomy = str(snapshot.get("autonomy") or "A0")
         handoff_reason = _handoff_reason(
@@ -277,6 +301,35 @@ class AgentRunService:
         if run is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
+
+    async def _heartbeat(self, tenant_id: str, run_id: str, token: int) -> None:
+        while True:
+            await asyncio.sleep(10)
+            async with tenant_context(self._pool, tenant_id) as conn:
+                renewed = await AgentRunsRepository(conn).renew_lease(run_id, token)
+            if not renewed:
+                return
+
+    async def cancel_run(self, principal: AuthenticatedUser, run_id: str) -> None:
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            run = await AgentRunsRepository(conn).find_by_id(run_id)
+            if run is None:
+                raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
+            cancelled = await AgentRunsRepository(conn).cancel(run.id)
+        if not cancelled:
+            raise AppError(409, "RESOURCE_CONFLICT", "run is already terminal")
+        await self._audit.record(
+            actor_type="user",
+            actor_id=principal.user_id,
+            action="run.cancel",
+            resource_type="agent_run",
+            decision="allow",
+            tenant_id=run.tenant_id,
+            details={"runId": run_id},
+        )
 
     def _handoffs(self) -> HandoffService:
         if self._handoff_service is None:

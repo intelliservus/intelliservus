@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
 from ...common.dependencies import logger_of, pool_of, settings_of
 from ...common.envelope import envelope
@@ -74,3 +74,16 @@ async def reject_draft(
 ) -> dict[str, Any]:
     draft = await _drafts(request).reject(principal, str(draft_id), body.reason)
     return envelope(draft.to_dict())
+
+
+@router.post("/agent-runs/{run_id}/cancel", status_code=204)
+async def cancel_agent_run(
+    run_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:cancel"))],
+) -> Response:
+    service = AgentRunService(
+        pool_of(request), settings_of(request), logger_of(request)
+    )
+    await service.cancel_run(principal, str(run_id))
+    return Response(status_code=204)

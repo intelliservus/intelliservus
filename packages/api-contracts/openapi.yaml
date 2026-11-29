@@ -1509,6 +1509,29 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /agent-runs/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    post:
+      operationId: cancelAgentRun
+      summary: 取消排队或运行中的 Agent Run
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: 已取消
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Run 已处于终态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /agent-runs/{id}/draft:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
