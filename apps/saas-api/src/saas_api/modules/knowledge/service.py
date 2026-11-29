@@ -150,6 +150,10 @@ class KnowledgeService:
                 timeout_seconds=self._settings.ingest_url_timeout_seconds,
                 robots_check=self._settings.ingest_robots_check,
                 transport=self._url_transport,
+                pool=self._pool,
+                logger=self._logger,
+                tenant_id=kb.tenant_id,
+                workspace_id=kb.workspace_id,
             )
         except UrlFetchError as exc:
             raise AppError(400, "PARAM_INVALID", str(exc), {"reason": exc.code}) from exc

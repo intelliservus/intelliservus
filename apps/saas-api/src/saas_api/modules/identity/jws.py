@@ -10,7 +10,7 @@ import jwt
 from jwt.exceptions import InvalidTokenError
 
 from ...common.logging import JsonLogger
-from ..tooling.outbound import OutboundBlocked, OutboundGateway, OutboundRequest
+from ..outbound.gateway import OutboundBlocked, OutboundGateway, OutboundRequest
 from .errors import IdentityError
 from .repositories import TrustConfigRecord
 
@@ -111,6 +111,7 @@ class JwksCache:
                     timeout_ms=5000,
                     max_bytes=self._max_bytes,
                     module="identity",
+                    profile="tenant",
                 )
             )
         except OutboundBlocked as exc:

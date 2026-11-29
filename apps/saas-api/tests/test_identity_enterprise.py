@@ -17,15 +17,15 @@ from saas_api.database.transaction import tenant_context
 from saas_api.modules.identity.dto import EnterpriseRevokeRequest, EnterpriseVerifyRequest
 from saas_api.modules.identity.enterprise import EnterpriseVerifier
 from saas_api.modules.identity.service import IdentityService
+from saas_api.modules.outbound import (
+    OutboundRequest,
+    OutboundResponse,
+)
 from saas_api.modules.support_adapter.repositories import (
     ContactsRepository,
     ConversationsRepository,
 )
 from saas_api.modules.tooling.identity import IdentityContext
-from saas_api.modules.tooling.outbound import (
-    OutboundRequest,
-    OutboundResponse,
-)
 from support import create_tenant, execute, fetch_all, insert_returning
 
 pytestmark = pytest.mark.usefixtures("clean_db")

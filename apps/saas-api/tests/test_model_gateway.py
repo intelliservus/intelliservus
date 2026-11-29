@@ -70,7 +70,9 @@ class FakeEmbeddingProvider:
         self.dimensions = dimensions
         self.calls = 0
 
-    async def embed(self, texts: list[str]) -> EmbeddingResult:
+    async def embed(
+        self, texts: list[str], *, tenant_id: str = "", workspace_id: str = ""
+    ) -> EmbeddingResult:
         self.calls += 1
         return EmbeddingResult(
             vectors=[[0.1] * self.dimensions for _ in texts], tokens=3 * len(texts)
@@ -200,7 +202,7 @@ async def test_openai_chat_adapter_parses_response() -> None:
         )
 
     async with OpenAICompatibleChatProvider(
-        base_url="https://model.test",
+        base_url="https://127.0.0.1",
         api_key="k",
         transport=httpx.MockTransport(handler),
     ) as provider:
@@ -225,7 +227,7 @@ async def test_openai_embedding_adapter_reports_tokens() -> None:
         )
 
     provider = OpenAICompatibleEmbeddingProvider(
-        base_url="https://model.test",
+        base_url="https://127.0.0.1",
         model="emb",
         api_key="k",
         dimensions=2,
@@ -349,7 +351,7 @@ async def test_anthropic_sends_tools_and_parses_tool_use() -> None:
         )
 
     provider = AnthropicChatProvider(
-        base_url="https://api.anthropic.test",
+        base_url="https://127.0.0.1",
         api_key="test-key",
         transport=httpx.MockTransport(handler),
     )
@@ -386,7 +388,7 @@ async def test_anthropic_replays_tool_results() -> None:
         )
 
     provider = AnthropicChatProvider(
-        base_url="https://api.anthropic.test",
+        base_url="https://127.0.0.1",
         api_key="test-key",
         transport=httpx.MockTransport(handler),
     )
@@ -451,7 +453,7 @@ async def test_openai_sends_tools_and_parses_tool_calls() -> None:
         )
 
     provider = OpenAICompatibleChatProvider(
-        base_url="https://api.openai.test",
+        base_url="https://127.0.0.1",
         api_key="test-key",
         transport=httpx.MockTransport(handler),
     )
@@ -494,7 +496,7 @@ async def test_openai_replays_tool_results() -> None:
         )
 
     provider = OpenAICompatibleChatProvider(
-        base_url="https://api.openai.test",
+        base_url="https://127.0.0.1",
         api_key="test-key",
         transport=httpx.MockTransport(handler),
     )
@@ -552,7 +554,7 @@ async def test_openai_malformed_tool_arguments_fail_permanently() -> None:
         )
 
     provider = OpenAICompatibleChatProvider(
-        base_url="https://api.openai.test",
+        base_url="https://127.0.0.1",
         api_key="test-key",
         transport=httpx.MockTransport(handler),
     )

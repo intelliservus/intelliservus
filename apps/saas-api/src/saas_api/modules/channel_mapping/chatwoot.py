@@ -1,8 +1,19 @@
 from __future__ import annotations
 
+import json as jsonlib
 from typing import Any, Literal
 
 import httpx
+from psycopg_pool import AsyncConnectionPool
+
+from ...common.logging import JsonLogger
+from ..outbound import (
+    OutboundBlocked,
+    OutboundLimited,
+    OutboundRequest,
+    OutboundTimeout,
+    RestrictedHttpConnector,
+)
 
 ErrorKind = Literal["not_found", "unauthorized", "invalid", "transient"]
 
@@ -18,7 +29,7 @@ class ChatwootClient:
     """Chatwoot 的唯一出站通道。
 
     只访问 `base_url`（运营配置），不接受租户提供的地址，也不跟随重定向。
-    `0013` 落地后由 Outbound Security 包住这里，不新增第二条出站路径。
+    所有请求经统一出站组件的 `platform` 档。
     """
 
     def __init__(
@@ -27,18 +38,25 @@ class ChatwootClient:
         platform_token: str,
         *,
         timeout: float = 10.0,
+        max_bytes: int = 10 * 1024 * 1024,
         transport: httpx.AsyncBaseTransport | None = None,
+        pool: AsyncConnectionPool | None = None,
+        logger: JsonLogger | None = None,
+        tenant_id: str = "",
+        workspace_id: str = "",
     ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._tenant_id = tenant_id
+        self._workspace_id = workspace_id
         self._platform_token = platform_token
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            timeout=timeout,
-            follow_redirects=False,
-            transport=transport,
+        self._timeout = timeout
+        self._max_bytes = max_bytes
+        self._outbound = RestrictedHttpConnector(
+            pool, logger or JsonLogger("channel_mapping", None), transport=transport
         )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        return None
 
     async def __aenter__(self) -> ChatwootClient:
         return self
@@ -150,12 +168,32 @@ class ChatwootClient:
         json: dict[str, Any] | None = None,
     ) -> Any:
         headers = {"api_access_token": token or self._platform_token}
+        body = None
+        if json is not None:
+            headers["Content-Type"] = "application/json"
+            body = jsonlib.dumps(json, ensure_ascii=False).encode("utf-8")
         try:
-            response = await self._client.request(method, path, headers=headers, json=json)
-        except httpx.TimeoutException as exc:
+            response = await self._outbound.send(
+                OutboundRequest(
+                    tenant_id=self._tenant_id,
+                    workspace_id=self._workspace_id,
+                    method=method,
+                    url=f"{self._base_url}{path}",
+                    headers=headers,
+                    body=body,
+                    timeout_ms=int(self._timeout * 1000),
+                    max_bytes=self._max_bytes,
+                    max_redirects=0,
+                    module="channel_mapping",
+                    profile="platform",
+                )
+            )
+        except OutboundTimeout as exc:
             raise ChatwootError("transient", f"timeout calling {path}") from exc
-        except httpx.HTTPError as exc:
-            raise ChatwootError("transient", f"transport error calling {path}") from exc
+        except OutboundLimited as exc:
+            raise ChatwootError("transient", f"rate limited calling {path}") from exc
+        except OutboundBlocked as exc:
+            raise ChatwootError("invalid", f"blocked outbound call to {path}") from exc
 
         if response.status_code >= 400:
             raise ChatwootError(
@@ -163,11 +201,11 @@ class ChatwootClient:
                 f"{method} {path} failed with {response.status_code}",
                 status=response.status_code,
             )
-        if not response.content:
+        if not response.body:
             return {}
         try:
-            return response.json()
-        except ValueError as exc:
+            return jsonlib.loads(response.body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError) as exc:
             raise ChatwootError("invalid", f"{method} {path} returned non-JSON") from exc
 
 

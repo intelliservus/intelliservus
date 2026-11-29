@@ -5,7 +5,7 @@ from psycopg_pool import AsyncConnectionPool
 from ...common.config import Settings
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
-from ..tooling.outbound import OutboundGateway, RestrictedHttpConnector
+from ..outbound import OutboundGateway, RestrictedHttpConnector
 from .errors import IdentityError
 from .jws import JwksCache, VerifiedClaims, verify_credential
 from .repositories import TrustConfigRecord, TrustConfigsRepository

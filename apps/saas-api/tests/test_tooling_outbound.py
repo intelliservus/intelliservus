@@ -9,12 +9,15 @@ import pytest
 from psycopg_pool import AsyncConnectionPool
 
 from saas_api.common.logging import JsonLogger
-from saas_api.modules.tooling.outbound import (
+from saas_api.modules.outbound import (
     OutboundBlocked,
+    OutboundLimited,
     OutboundRequest,
     OutboundTimeout,
     RestrictedHttpConnector,
 )
+from saas_api.modules.outbound.addresses import normalize_host, normalize_url
+from saas_api.modules.outbound.limits import OutboundLimiter
 from support import fetch_all
 
 PUBLIC_IP = "93.184.216.34"
@@ -156,7 +159,7 @@ async def test_timeout_maps_to_unknown_result() -> None:
 
 
 async def test_audit_records_allowed_and_blocked_attempts(
-    admin_pool: AsyncConnectionPool, log_stream: io.StringIO
+    admin_pool: AsyncConnectionPool, log_stream: io.StringIO, clean_db: None
 ) -> None:
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"ok")
@@ -177,3 +180,99 @@ async def test_audit_records_allowed_and_blocked_attempts(
     assert rows[0]["url_masked"] == "https://api.example.com/orders/1?token=***"
     assert rows[1]["block_reason"] == "OUTBOUND_BLOCKED"
     assert rows[1]["resolved_ips"] == []
+
+
+async def test_encoded_ip_forms_are_classified_after_resolution() -> None:
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not connect")
+
+    async def resolver(host: str, _port: int) -> list[str]:
+        assert host == "2130706433"
+        return ["127.0.0.1"]
+
+    connector = RestrictedHttpConnector(
+        None,
+        JsonLogger("test", io.StringIO()),
+        resolver=resolver,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(OutboundBlocked) as error:
+        await connector.send(_request(url="http://2130706433/orders"))
+
+    assert error.value.code == "OUTBOUND_BLOCKED"
+
+
+def test_host_normalization_rejects_zone_userinfo_and_idna() -> None:
+    with pytest.raises(OutboundBlocked):
+        normalize_host("fe80::1%25eth0")
+    with pytest.raises(OutboundBlocked):
+        normalize_url("http://user:pass@api.example.com/orders", profile="tenant")
+    with pytest.raises(OutboundBlocked):
+        normalize_url("https://api.example.com/orders#frag", profile="tenant")
+    assert normalize_host("例え.com") == "xn--r8jz45g.com"
+
+
+async def test_platform_profile_allows_private_and_ports() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=b"ok")
+
+    connector = _connector(handler, addresses=["10.0.0.5"])
+    result = await connector.send(
+        _request(
+            url="http://chatwoot.internal:3000/api/v1/accounts",
+            profile="platform",
+            module="channel_mapping",
+        )
+    )
+
+    assert result.status_code == 200
+    assert seen[0].url.host == "10.0.0.5"
+    assert seen[0].headers["host"] == "chatwoot.internal:3000"
+
+
+async def test_platform_profile_still_blocks_metadata() -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        raise AssertionError("must not connect")
+
+    with pytest.raises(OutboundBlocked):
+        await _connector(handler, addresses=["169.254.169.254"]).send(
+            _request(profile="platform")
+        )
+
+
+async def test_limiter_rejects_excess_concurrency_and_rate() -> None:
+    limiter = OutboundLimiter(concurrency=1, qps=1, burst=1, acquire_timeout=0.01)
+    async with limiter.slot("tenant-1", "api.example.com"):
+        with pytest.raises(OutboundLimited):
+            async with limiter.slot("tenant-1", "api.example.com"):
+                pass
+
+    async with limiter.slot("tenant-2", "api.example.com"):
+        pass
+    with pytest.raises(OutboundLimited):
+        async with limiter.slot("tenant-2", "api.example.com"):
+            pass
+
+
+async def test_audit_records_profile_and_target_host(
+    admin_pool: AsyncConnectionPool, log_stream: io.StringIO, clean_db: None
+) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"ok")
+
+    connector = _connector(handler, pool=admin_pool, log_stream=log_stream)
+    await connector.send(
+        _request(profile="platform", module="model_gateway", url="http://10.0.0.5:8080/v1")
+    )
+
+    row = await fetch_all(
+        admin_pool,
+        "SELECT profile, target_host, module FROM audit.outbound_request_audits "
+        "WHERE module = 'model_gateway'",
+    )
+    assert row == [
+        {"profile": "platform", "target_host": "10.0.0.5", "module": "model_gateway"}
+    ]

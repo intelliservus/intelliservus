@@ -1,12 +1,23 @@
 from __future__ import annotations
 
 import hashlib
-import json
+import json as jsonlib
 import struct
 from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
+from psycopg_pool import AsyncConnectionPool
+
+from ...common.logging import JsonLogger
+from ..outbound import (
+    OutboundBlocked,
+    OutboundLimited,
+    OutboundRequest,
+    OutboundTimeout,
+    RestrictedHttpConnector,
+)
+from ..outbound.addresses import Resolver
 
 ANTHROPIC_VERSION = "2023-06-01"
 EMBEDDING_BATCH_SIZE = 32
@@ -43,6 +54,8 @@ class ChatRequest:
     max_tokens: int = 1024
     tools: list[ToolSpec] | None = None
     tool_results: list[ToolResult] | None = None
+    tenant_id: str = ""
+    workspace_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,7 +85,9 @@ class ChatProvider(Protocol):
 
 
 class EmbeddingProvider(Protocol):
-    async def embed(self, texts: list[str]) -> EmbeddingResult: ...
+    async def embed(
+        self, texts: list[str], *, tenant_id: str = "", workspace_id: str = ""
+    ) -> EmbeddingResult: ...
 
 
 class AnthropicChatProvider:
@@ -83,17 +98,22 @@ class AnthropicChatProvider:
         api_key: str,
         timeout: float = 60.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        pool: AsyncConnectionPool | None = None,
+        logger: JsonLogger | None = None,
+        resolver: Resolver | None = None,
     ) -> None:
         self._api_key = api_key
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            timeout=timeout,
-            follow_redirects=False,
+        self._base_url = base_url.rstrip("/")
+        self._timeout = timeout
+        self._outbound = RestrictedHttpConnector(
+            pool,
+            logger or JsonLogger("model_gateway", None),
             transport=transport,
+            resolver=resolver,
         )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        return None
 
     async def __aenter__(self) -> object:
         return self
@@ -120,23 +140,19 @@ class AnthropicChatProvider:
                 }
                 for tool in request.tools
             ]
-        try:
-            response = await self._client.post(
-                "/v1/messages",
-                headers={
-                    "x-api-key": self._api_key,
-                    "anthropic-version": ANTHROPIC_VERSION,
-                    "content-type": "application/json",
-                },
-                json=payload,
-            )
-        except httpx.HTTPError as exc:
-            raise ModelUnavailable(f"model request failed: {type(exc).__name__}") from exc
-        _raise_for_status(response)
-        try:
-            data = response.json()
-        except ValueError as exc:
-            raise ModelUnavailable("model returned non-JSON", permanent=True) from exc
+        data = await _post_json(
+            self._outbound,
+            self._base_url,
+            "/v1/messages",
+            payload,
+            {
+                "x-api-key": self._api_key,
+                "anthropic-version": ANTHROPIC_VERSION,
+            },
+            timeout=self._timeout,
+            tenant_id=request.tenant_id,
+            workspace_id=request.workspace_id,
+        )
         blocks = data.get("content") if isinstance(data, dict) else None
         if not isinstance(blocks, list):
             raise ModelUnavailable("model response has invalid content", permanent=True)
@@ -171,18 +187,22 @@ class OpenAICompatibleChatProvider:
         api_key: str,
         timeout: float = 60.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        pool: AsyncConnectionPool | None = None,
+        logger: JsonLogger | None = None,
+        resolver: Resolver | None = None,
     ) -> None:
         self._api_key = api_key
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            timeout=timeout,
-            follow_redirects=False,
+        self._base_url = base_url.rstrip("/")
+        self._timeout = timeout
+        self._outbound = RestrictedHttpConnector(
+            pool,
+            logger or JsonLogger("model_gateway", None),
             transport=transport,
-            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+            resolver=resolver,
         )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        return None
 
     async def __aenter__(self) -> object:
         return self
@@ -211,15 +231,19 @@ class OpenAICompatibleChatProvider:
                 }
                 for tool in request.tools
             ]
+        data = await _post_json(
+            self._outbound,
+            self._base_url,
+            "/v1/chat/completions",
+            payload,
+            _auth_headers(self._api_key),
+            timeout=self._timeout,
+            tenant_id=request.tenant_id,
+            workspace_id=request.workspace_id,
+        )
         try:
-            response = await self._client.post("/v1/chat/completions", json=payload)
-        except httpx.HTTPError as exc:
-            raise ModelUnavailable(f"model request failed: {type(exc).__name__}") from exc
-        _raise_for_status(response)
-        try:
-            data = response.json()
             message = data["choices"][0]["message"]
-        except (ValueError, KeyError, IndexError, TypeError) as exc:
+        except (KeyError, IndexError, TypeError) as exc:
             raise ModelUnavailable("model response is invalid", permanent=True) from exc
         text = message.get("content") or ""
         tool_calls = tuple(
@@ -248,19 +272,24 @@ class OpenAICompatibleEmbeddingProvider:
         dimensions: int,
         timeout: float = 30.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        pool: AsyncConnectionPool | None = None,
+        logger: JsonLogger | None = None,
+        resolver: Resolver | None = None,
     ) -> None:
         self._model = model
         self._dimensions = dimensions
-        self._client = httpx.AsyncClient(
-            base_url=base_url.rstrip("/"),
-            timeout=timeout,
-            follow_redirects=False,
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
+        self._timeout = timeout
+        self._outbound = RestrictedHttpConnector(
+            pool,
+            logger or JsonLogger("model_gateway", None),
             transport=transport,
-            headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+            resolver=resolver,
         )
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        return None
 
     async def __aenter__(self) -> object:
         return self
@@ -268,24 +297,26 @@ class OpenAICompatibleEmbeddingProvider:
     async def __aexit__(self, *_: object) -> None:
         await self.aclose()
 
-    async def embed(self, texts: list[str]) -> EmbeddingResult:
+    async def embed(
+        self, texts: list[str], *, tenant_id: str = "", workspace_id: str = ""
+    ) -> EmbeddingResult:
         vectors: list[list[float]] = []
         tokens = 0
         for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
             batch = texts[start : start + EMBEDDING_BATCH_SIZE]
+            data = await _post_json(
+                self._outbound,
+                self._base_url,
+                "/v1/embeddings",
+                {"model": self._model, "input": batch},
+                _auth_headers(self._api_key),
+                timeout=self._timeout,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+            )
             try:
-                response = await self._client.post(
-                    "/v1/embeddings", json={"model": self._model, "input": batch}
-                )
-            except httpx.HTTPError as exc:
-                raise ModelUnavailable(
-                    f"embedding request failed: {type(exc).__name__}"
-                ) from exc
-            _raise_for_status(response)
-            try:
-                data = response.json()
                 batch_vectors = [item["embedding"] for item in data["data"]]
-            except (ValueError, KeyError, TypeError) as exc:
+            except (KeyError, TypeError) as exc:
                 raise ModelUnavailable("embedding response is invalid", permanent=True) from exc
             for vector in batch_vectors:
                 if len(vector) != self._dimensions:
@@ -306,7 +337,9 @@ class HashEmbeddingProvider:
     def __init__(self, dimensions: int = 1024) -> None:
         self._dimensions = dimensions
 
-    async def embed(self, texts: list[str]) -> EmbeddingResult:
+    async def embed(
+        self, texts: list[str], *, tenant_id: str = "", workspace_id: str = ""
+    ) -> EmbeddingResult:
         return EmbeddingResult(
             vectors=[self._vector(text) for text in texts],
             tokens=_estimate_tokens(texts),
@@ -327,13 +360,53 @@ class HashEmbeddingProvider:
         return values
 
 
-def _raise_for_status(response: httpx.Response) -> None:
-    if response.status_code < 400:
-        return
-    permanent = response.status_code not in (429,) and response.status_code < 500
-    raise ModelUnavailable(
-        f"model returned {response.status_code}", permanent=permanent
-    )
+def _auth_headers(api_key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {api_key}"} if api_key else {}
+
+
+async def _post_json(
+    connector: RestrictedHttpConnector,
+    base_url: str,
+    path: str,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    *,
+    timeout: float,
+    tenant_id: str = "",
+    workspace_id: str = "",
+) -> Any:
+    body = jsonlib.dumps(payload, ensure_ascii=False).encode("utf-8")
+    try:
+        response = await connector.send(
+            OutboundRequest(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+                method="POST",
+                url=f"{base_url}{path}",
+                headers={**headers, "Content-Type": "application/json"},
+                body=body,
+                timeout_ms=int(timeout * 1000),
+                max_bytes=10 * 1024 * 1024,
+                max_redirects=0,
+                module="model_gateway",
+                profile="platform",
+            )
+        )
+    except OutboundTimeout as exc:
+        raise ModelUnavailable("model request timed out") from exc
+    except OutboundLimited as exc:
+        raise ModelUnavailable("model request rate limited") from exc
+    except OutboundBlocked as exc:
+        raise ModelUnavailable("model request blocked", permanent=True) from exc
+    if response.status_code >= 400:
+        permanent = response.status_code not in (429,) and response.status_code < 500
+        raise ModelUnavailable(
+            f"model returned {response.status_code}", permanent=permanent
+        )
+    try:
+        return jsonlib.loads(response.body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise ModelUnavailable("model returned non-JSON", permanent=True) from exc
 
 
 def _anthropic_messages(request: ChatRequest) -> list[dict[str, Any]]:
@@ -385,7 +458,7 @@ def _openai_messages(request: ChatRequest) -> list[dict[str, Any]]:
                         "type": "function",
                         "function": {
                             "name": item.name,
-                            "arguments": json.dumps(item.arguments, ensure_ascii=False),
+                            "arguments": jsonlib.dumps(item.arguments, ensure_ascii=False),
                         },
                     }
                     for item in request.tool_results
@@ -421,7 +494,7 @@ def _openai_tool_call(item: object) -> ToolCall:
     raw_arguments = function.get("arguments", "{}")
     try:
         arguments = (
-            json.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
+            jsonlib.loads(raw_arguments) if isinstance(raw_arguments, str) else raw_arguments
         )
     except ValueError as exc:
         raise ModelUnavailable(

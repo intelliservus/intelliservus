@@ -11,7 +11,7 @@ from saas_api.modules.channel_mapping.chatwoot import ChatwootClient, ChatwootEr
 
 def make_client(handler: Any) -> ChatwootClient:
     return ChatwootClient(
-        "http://chatwoot:3000",
+        "http://127.0.0.1:3000",
         "platform-token",
         transport=httpx.MockTransport(handler),
     )

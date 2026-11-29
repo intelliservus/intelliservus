@@ -16,7 +16,7 @@ from saas_api.modules.knowledge.embedding import (
 
 def http_client(handler: Any, *, dimensions: int = 4) -> HttpEmbeddingClient:
     return HttpEmbeddingClient(
-        base_url="https://embed.test",
+        base_url="https://127.0.0.1",
         model="bge-m3",
         api_key="key",
         dimensions=dimensions,

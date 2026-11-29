@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any, TypeVar
 
 from psycopg_pool import AsyncConnectionPool
@@ -43,7 +44,9 @@ class ModelGateway:
         retry_base_seconds: float = 0.5,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
+        self._pool = pool
         self._settings = settings
+        self._logger = logger
         self._chat = chat_provider
         self._embedding = embedding_provider
         self._transport = transport
@@ -57,9 +60,12 @@ class ModelGateway:
 
     async def chat(self, request: ChatRequest, usage: UsageContext) -> ChatResult:
         provider = self._chat_provider()
+        scoped = replace(
+            request, tenant_id=usage.tenant_id, workspace_id=usage.workspace_id
+        )
 
         async def call() -> ChatResult:
-            return await provider.complete(request)
+            return await provider.complete(scoped)
 
         started = time.perf_counter()
         result = await self._retry(call)
@@ -86,7 +92,11 @@ class ModelGateway:
         provider = self._embedding_provider()
 
         async def call() -> EmbeddingResult:
-            return await provider.embed(texts)
+            return await provider.embed(
+                texts,
+                tenant_id=usage.tenant_id,
+                workspace_id=usage.workspace_id,
+            )
 
         started = time.perf_counter()
         result = await self._retry(call)
@@ -135,12 +145,16 @@ class ModelGateway:
                 api_key=self._settings.model_api_key,
                 timeout=float(self._settings.model_timeout_seconds),
                 transport=self._transport,
+                pool=self._pool,
+                logger=self._logger,
             )
         return AnthropicChatProvider(
             base_url=self._settings.model_base_url or ANTHROPIC_DEFAULT_URL,
             api_key=self._settings.model_api_key,
             timeout=float(self._settings.model_timeout_seconds),
             transport=self._transport,
+            pool=self._pool,
+            logger=self._logger,
         )
 
     def _embedding_provider(self) -> EmbeddingProvider:
@@ -158,6 +172,8 @@ class ModelGateway:
             api_key=self._settings.embedding_api_key,
             dimensions=self._settings.embedding_dimensions,
             timeout=float(self._settings.embedding_timeout_seconds),
+            pool=self._pool,
+            logger=self._logger,
             transport=self._transport,
         )
 

@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..outbound.gateway import OutboundBlocked, OutboundGateway
 from .identity import IdentityCheck, IdentityContext
 from .model import (
     ALLOW,
@@ -14,7 +15,6 @@ from .model import (
     render_url,
     risk_decision,
 )
-from .outbound import OutboundBlocked, OutboundGateway
 from .repositories import BindingRecord, ExecutionRecord, ToolRecord, ToolVersionRecord
 from .schema import validate_instance
 

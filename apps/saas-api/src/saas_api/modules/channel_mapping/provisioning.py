@@ -65,13 +65,22 @@ class ProvisioningService:
         self._secret_store = secret_store
         self._client_factory = client_factory
 
-    async def _build_client(self) -> ChatwootClient:
+    async def _build_client(
+        self, *, tenant_id: str = "", workspace_id: str = ""
+    ) -> ChatwootClient:
         if self._client_factory is not None:
             return self._client_factory()
         token = await resolve_platform_token(
             self._pool, self._secret_store, self._settings
         )
-        return ChatwootClient(self._settings.chatwoot_base_url, token)
+        return ChatwootClient(
+            self._settings.chatwoot_base_url,
+            token,
+            pool=self._pool,
+            logger=self._logger,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+        )
 
     async def provision(
         self,
@@ -93,7 +102,9 @@ class ProvisioningService:
         account_name = f"{workspace_name} {marker}"
         step = mapping.provisioning_step
 
-        client = await self._build_client()
+        client = await self._build_client(
+            tenant_id=mapping.tenant_id, workspace_id=mapping.workspace_id
+        )
         try:
             if step == "account":
                 existing = await client.find_account_by_name(account_name)

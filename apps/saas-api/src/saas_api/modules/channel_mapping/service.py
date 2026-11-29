@@ -221,7 +221,9 @@ class ChannelService:
                     409, "RESOURCE_CONFLICT", "workspace already has a channel mapping"
                 )
 
-        client = await self._make_client()
+        client = await self._make_client(
+            tenant_id=tenant_id, workspace_id=workspace_id
+        )
         try:
             account = await client.find_account_by_id(account_id)
         except ChatwootError as exc:
@@ -256,13 +258,22 @@ class ChannelService:
             raise AppError(409, "RESOURCE_CONFLICT", "inbox already mapped")
         return mapping_id
 
-    async def _make_client(self) -> ChatwootClient:
+    async def _make_client(
+        self, *, tenant_id: str = "", workspace_id: str = ""
+    ) -> ChatwootClient:
         if self._client_factory is not None:
             return self._client_factory()
         token = await resolve_platform_token(
             self._pool, self._secret_store, self._settings
         )
-        return ChatwootClient(self._settings.chatwoot_base_url, token)
+        return ChatwootClient(
+            self._settings.chatwoot_base_url,
+            token,
+            pool=self._pool,
+            logger=self._logger,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+        )
 
     async def _mapping(self, tenant_id: str, mapping_id: str) -> Any:
         async with tenant_context(self._pool, tenant_id) as conn:

@@ -15,7 +15,7 @@ from saas_api.modules.agent_runtime.model import (
 
 def make_client(handler: Any, *, api_key: str = "test-key") -> AnthropicModelClient:
     return AnthropicModelClient(
-        base_url="https://model.test",
+        base_url="https://127.0.0.1",
         api_key=api_key,
         transport=httpx.MockTransport(handler),
     )

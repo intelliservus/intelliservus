@@ -19,13 +19,13 @@ from ...database.transaction import tenant_context
 from ..audit.service import AuditService
 from ..channel_mapping.repositories import ChannelsRepository
 from ..channel_mapping.secrets import SecretStore, SecretStoreError
+from ..outbound.addresses import is_public_address as _is_public_address
 from ..support_adapter.repositories import (
     ContactRecord,
     ContactsRepository,
     ConversationsRepository,
 )
 from ..tooling.identity import IdentityContext, IdentityDecision
-from ..tooling.outbound import is_public_address as _is_public_address
 from .errors import IdentityError
 from .repositories import (
     LEVEL_ORDER,

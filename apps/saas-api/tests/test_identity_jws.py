@@ -13,7 +13,7 @@ from saas_api.common.logging import JsonLogger
 from saas_api.modules.identity.errors import IdentityError
 from saas_api.modules.identity.jws import JwksCache, verify_credential
 from saas_api.modules.identity.repositories import TrustConfigRecord
-from saas_api.modules.tooling.outbound import (
+from saas_api.modules.outbound import (
     OutboundBlocked,
     OutboundRequest,
     OutboundResponse,

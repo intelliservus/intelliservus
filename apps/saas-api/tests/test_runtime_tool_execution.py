@@ -23,12 +23,12 @@ from saas_api.modules.model_gateway.providers import (
     ChatResult,
     ToolCall,
 )
-from saas_api.modules.tooling.executor import ToolExecutor
-from saas_api.modules.tooling.outbound import (
+from saas_api.modules.outbound import (
     OutboundRequest,
     OutboundResponse,
     OutboundTimeout,
 )
+from saas_api.modules.tooling.executor import ToolExecutor
 from saas_api.modules.tooling.repositories import (
     BindingsRepository,
     ToolsRepository,
