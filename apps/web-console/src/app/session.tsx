@@ -6,6 +6,8 @@ export type SessionState =
   | {
       status: 'authenticated';
       user: { id: string; displayName: string };
+      scope: 'platform' | 'tenant';
+      tenantId: string | null;
       permissions: readonly string[];
     };
 

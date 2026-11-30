@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",
+    "@intelliservus/api-contracts": "workspace:*",
     "@tanstack/react-query": "^5.108.4",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",

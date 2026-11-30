@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createApiClient, type ApiClient } from '@/api/client';
+import { ApiProvider } from '@/api/api-context';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { createAuthApi, type LoginInput, type SessionPayload } from '@/features/auth/auth-api';
 import { createRefreshQueue } from '@/features/auth/refresh-queue';
@@ -27,6 +28,8 @@ function toSession(payload: SessionPayload): SessionState {
   return {
     status: 'authenticated',
     user: { id: payload.user.id, displayName: payload.user.display_name },
+    scope: payload.scope,
+    tenantId: payload.tenant_id,
     permissions: payload.permissions,
   };
 }
@@ -125,7 +128,9 @@ export function AuthProvider({ children, client }: { children: ReactNode; client
 
   return (
     <AuthContext.Provider value={value}>
-      <SessionProvider value={session}>{children}</SessionProvider>
+      <ApiProvider client={api}>
+        <SessionProvider value={session}>{children}</SessionProvider>
+      </ApiProvider>
     </AuthContext.Provider>
   );
 }

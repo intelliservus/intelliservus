@@ -1,0 +1,662 @@
+# web-console Specification
+
+## Purpose
+
+定义 SaaS 管理控制台的页面行为：登录后的租户、工作空间与成员管理，页面级权限感知、列表/表单/详情模式与错误处理。本能力不定义后端授权规则，也不覆盖其他管理模块页面。
+
+## Requirements
+
+### Requirement: 页面访问与权限感知
+
+控制台 SHALL 只向已认证用户渲染业务页面；未认证访问 MUST 跳转登录页。页面 SHALL 根据当前主体权限显示操作入口，但隐藏入口 MUST NOT 作为授权手段；后端拒绝 MUST 在页面显示为错误。
+
+#### Scenario: 未登录访问业务页面
+
+- **WHEN** 未认证用户直接访问租户或工作空间页面
+- **THEN** 跳转到登录页
+- **AND** 不渲染业务内容
+
+#### Scenario: 无权限访问受限页面
+
+- **WHEN** 当前主体缺少页面要求的权限
+- **THEN** 不渲染业务内容
+- **AND** 不发起越权请求
+
+#### Scenario: 后端拒绝
+
+- **WHEN** 操作被后端以 403 拒绝
+- **THEN** 页面显示无权限错误
+- **AND** 不把操作显示为成功
+
+### Requirement: 租户管理页面
+
+平台管理员 SHALL 可在控制台查看租户列表、创建租户、查看详情、编辑名称与删除租户；租户用户 SHALL 只能看到本租户。删除 MUST 二次确认。
+
+#### Scenario: 创建租户
+
+- **WHEN** 平台管理员提交合法名称
+- **THEN** 创建成功
+- **AND** 列表出现新租户
+
+#### Scenario: 租户用户查看列表
+
+- **WHEN** 租户用户打开租户页面
+- **THEN** 只显示本租户
+- **AND** 不显示创建与删除入口
+
+#### Scenario: 编辑租户
+
+- **WHEN** 平台管理员修改名称并保存
+- **THEN** 页面显示新名称
+
+#### Scenario: 删除确认
+
+- **WHEN** 平台管理员点击删除
+- **THEN** 先显示二次确认
+- **AND** 取消时租户不变
+
+#### Scenario: 表单校验失败
+
+- **WHEN** 提交的名称不符合服务端规则
+- **THEN** 错误显示在对应字段下
+- **AND** 保留用户输入
+
+### Requirement: 工作空间管理页面
+
+用户 SHALL 可在控制台查看、创建、编辑与删除其权限范围内的工作空间。平台管理员 MUST 先选择目标租户。删除 MUST 二次确认。
+
+#### Scenario: 平台管理员选择租户
+
+- **WHEN** 平台管理员进入工作空间页面
+- **THEN** 必须先选择目标租户
+- **AND** 只展示该租户的工作空间
+
+#### Scenario: 创建与编辑工作空间
+
+- **WHEN** 有权限用户提交合法名称
+- **THEN** 创建或编辑成功
+- **AND** 列表显示最新数据
+
+#### Scenario: 删除工作空间
+
+- **WHEN** 有权限用户确认删除
+- **THEN** 工作空间从列表移除
+- **AND** 取消时不删除
+
+### Requirement: 成员管理页面
+
+具有权限的用户 SHALL 可查看工作空间成员、修改成员角色与移除成员；本切片 MUST NOT 提供添加成员。移除 MUST 二次确认。
+
+#### Scenario: 成员列表
+
+- **WHEN** 有权限用户打开成员页面
+- **THEN** 显示成员及其角色
+
+#### Scenario: 修改角色
+
+- **WHEN** 有权限用户保存新的角色
+- **THEN** 列表显示新角色
+
+#### Scenario: 移除成员
+
+- **WHEN** 有权限用户确认移除
+- **THEN** 成员从列表移除
+- **AND** 取消时不变
+
+#### Scenario: 缺少成员管理权限
+
+- **WHEN** 当前主体缺少成员管理权限
+- **THEN** 不显示修改与移除入口
+- **AND** 后端仍拒绝越权操作
+
+### Requirement: 列表与错误状态
+
+页面 SHALL 展示加载、空与错误状态；本切片的租户、工作空间与成员列表 MUST 直接消费现有数组接口，MUST NOT 使用 offset 或前端切片分页；服务端 `PARAM_INVALID` MUST 映射到对应字段。
+
+#### Scenario: 加载与空列表
+
+- **WHEN** 列表请求进行中或返回空数组
+- **THEN** 分别显示加载状态与空状态
+
+#### Scenario: 请求失败
+
+- **WHEN** 列表请求网络失败或返回 5xx
+- **THEN** 显示可重试的错误状态
+- **AND** 不渲染伪造数据
+
+#### Scenario: 参数错误
+
+- **WHEN** 服务端返回 `PARAM_INVALID`
+- **THEN** 字段错误显示在对应输入下
+
+### Requirement: 前端安全与确认
+
+控制台 MUST NOT 持久化 access token、refresh token、密钥或完整业务凭证；删除类操作 MUST 二次确认。
+
+#### Scenario: 不持久化令牌
+
+- **WHEN** 页面刷新或重新打开
+- **THEN** 本地存储中没有 access token、refresh token 或密钥
+
+#### Scenario: 危险操作确认
+
+- **WHEN** 用户触发删除租户、工作空间或移除成员
+- **THEN** 先显示确认对话框
+- **AND** 取消时不发请求
+
+### Requirement: 页面验收
+
+该能力 SHALL 提供组件测试与端到端测试，覆盖登录后的租户、工作空间与成员主路径。
+
+#### Scenario: 组件测试
+
+- **WHEN** 运行控制台单元测试
+- **THEN** 覆盖列表、空态、错误态、表单校验与权限隐藏
+
+#### Scenario: 端到端测试
+
+- **WHEN** 运行 Playwright
+- **THEN** 覆盖登录 → 租户 → 工作空间 → 成员角色的主路径
+- **AND** 既有登录 E2E 不回归
+
+### Requirement: 工作空间上下文选择
+
+渠道与 Agent 页面 SHALL 基于明确选择的工作空间工作。平台管理员 MUST 先选择租户，再选择该租户下的工作空间；租户管理员 SHALL 从本租户工作空间中选择。未选择工作空间时 MUST NOT 发起依赖工作空间的请求。
+
+#### Scenario: 平台管理员选择工作空间
+
+- **WHEN** 平台管理员打开渠道或 Agent 页面
+- **THEN** 先选择租户
+- **AND** 再选择该租户下的工作空间
+
+#### Scenario: 租户管理员选择工作空间
+
+- **WHEN** 租户管理员打开渠道或 Agent 页面
+- **THEN** 只看到本租户的工作空间
+
+#### Scenario: 尚未选择工作空间
+
+- **WHEN** 用户尚未选择工作空间
+- **THEN** 页面显示选择提示
+- **AND** 不发起渠道或 Agent 列表请求
+
+### Requirement: 渠道管理页面
+
+系统 SHALL 展示所选工作空间的 Chatwoot 映射状态与渠道列表，包括映射状态、失败步骤、错误信息，以及渠道显示名、状态与默认 Agent。列表 MUST 直接消费现有数组接口。
+
+#### Scenario: 已有映射
+
+- **WHEN** 工作空间存在 Chatwoot 映射
+- **THEN** 页面显示映射状态与开通进度
+
+#### Scenario: 尚未开通映射
+
+- **WHEN** 工作空间没有 Chatwoot 映射
+- **THEN** 页面显示未开通提示
+- **AND** 仍展示已有渠道
+
+#### Scenario: 列表为空或失败
+
+- **WHEN** 渠道列表为空或请求失败
+- **THEN** 分别显示空态或可重试错误
+
+### Requirement: 渠道创建
+
+系统 SHALL 支持 `register`（登记已有 account/inbox）与 `provision`（自动开通）两种方式。`register` MUST 提供 account id 与 inbox id；`provision` MUST 提供 inbox 名称。依赖配置缺失时 MUST 显示依赖错误。
+
+#### Scenario: 登记已有渠道
+
+- **WHEN** 有权限用户提交 account id、inbox id 与显示名
+- **THEN** 渠道出现在列表
+- **AND** 映射状态被刷新
+
+#### Scenario: 自动开通
+
+- **WHEN** 有权限用户提交 inbox 名称
+- **THEN** 系统调用开通流程
+- **AND** 页面显示最新映射状态
+
+#### Scenario: 依赖未配置
+
+- **WHEN** 后端返回 503 依赖不可用
+- **THEN** 页面显示依赖错误
+- **AND** 不把渠道显示为已创建
+
+#### Scenario: 参数错误
+
+- **WHEN** 后端返回 `PARAM_INVALID`
+- **THEN** 字段错误显示在对应输入下
+
+### Requirement: 渠道编辑与默认 Agent 绑定
+
+系统 SHALL 允许修改渠道显示名、启用/停用状态，并绑定或解绑默认 Agent。绑定的 Agent MUST 属于同一工作空间且已发布。
+
+#### Scenario: 修改显示名与状态
+
+- **WHEN** 有权限用户保存显示名或状态
+- **THEN** 列表显示最新值
+
+#### Scenario: 绑定已发布 Agent
+
+- **WHEN** 用户选择同一工作空间内已发布的 Agent
+- **THEN** 渠道保存默认 Agent
+- **AND** 列表显示该 Agent
+
+#### Scenario: 绑定非法 Agent
+
+- **WHEN** 后端拒绝未发布或跨工作空间 Agent
+- **THEN** 页面显示服务端错误
+- **AND** 保留用户选择
+
+### Requirement: Agent 管理页面
+
+系统 SHALL 展示所选工作空间的 Agent 列表（名称、状态、当前版本），并允许创建 Agent。创建 MUST 只要求名称；重复名称 MUST 显示冲突错误。
+
+#### Scenario: Agent 列表
+
+- **WHEN** 用户打开 Agent 页面
+- **THEN** 显示 Agent 名称、状态与当前版本
+
+#### Scenario: 创建 Agent
+
+- **WHEN** 有权限用户提交合法名称
+- **THEN** 创建成功并出现在列表
+
+#### Scenario: 名称冲突
+
+- **WHEN** 名称已存在
+- **THEN** 页面显示冲突错误
+
+### Requirement: Agent 草稿编辑
+
+系统 SHALL 允许编辑 Agent 草稿的指令、SOP、模型参数（provider、name、temperature、max_tokens）、自治等级与接管策略。保存失败 MUST 保留用户输入。
+
+#### Scenario: 保存草稿
+
+- **WHEN** 有权限用户修改并保存草稿
+- **THEN** 页面显示最新草稿
+
+#### Scenario: 参数错误
+
+- **WHEN** 后端返回 `PARAM_INVALID`
+- **THEN** 错误显示在对应字段下
+- **AND** 保留用户输入
+
+### Requirement: Agent 版本与发布
+
+系统 SHALL 展示版本历史，允许把当前草稿冻结为新版本、发布指定版本与回滚到指定版本。未设置指令时创建版本 MUST 失败并提示。
+
+#### Scenario: 创建版本
+
+- **WHEN** 有权限用户点击创建版本
+- **THEN** 版本历史出现新版本
+
+#### Scenario: 未设置指令
+
+- **WHEN** 草稿没有指令时创建版本
+- **THEN** 页面显示错误
+- **AND** 不产生新版本
+
+#### Scenario: 发布与回滚
+
+- **WHEN** 有权限用户选择版本并确认发布或回滚
+- **THEN** Agent 的当前版本更新
+- **AND** 版本历史标记生效版本
+
+### Requirement: 渠道与 Agent 权限
+
+系统 SHALL 按 `channel:read/manage` 与 `agent:read/manage` 控制操作入口；隐藏入口 MUST NOT 作为授权手段，后端 403 MUST 显示为错误。发布、回滚与绑定类操作 MUST 二次确认。
+
+#### Scenario: 只读用户
+
+- **WHEN** 用户只有读权限
+- **THEN** 不显示创建、编辑、发布或绑定入口
+
+#### Scenario: 后端拒绝
+
+- **WHEN** 操作被后端以 403 拒绝
+- **THEN** 页面显示无权限错误
+- **AND** 不把操作显示为成功
+
+#### Scenario: 发布确认
+
+- **WHEN** 用户触发发布或回滚
+- **THEN** 先显示确认对话框
+- **AND** 取消时不发请求
+
+### Requirement: 知识库列表与创建
+
+系统 SHALL 在所选工作空间展示知识库列表，并允许有权限用户创建知识库。列表为空或请求失败时 MUST 显示空态或可重试错误；名称冲突 MUST 显示冲突错误。
+
+#### Scenario: 知识库列表
+
+- **WHEN** 用户选择工作空间
+- **THEN** 显示该工作空间的知识库
+
+#### Scenario: 创建知识库
+
+- **WHEN** 有权限用户提交合法名称
+- **THEN** 知识库出现在列表
+
+#### Scenario: 名称冲突
+
+- **WHEN** 名称已存在
+- **THEN** 页面显示冲突错误
+
+### Requirement: 文档摄取
+
+系统 SHALL 支持通过文件或 URL 向知识库摄取文档。文件上传 MUST 使用 `multipart/form-data`；URL 摄取 MUST 提交 URL 与可选名称；摄取成功 MUST 刷新文档列表。
+
+#### Scenario: 上传文件
+
+- **WHEN** 有权限用户选择文件并提交
+- **THEN** 返回文档与摄取任务
+- **AND** 文档出现在列表
+
+#### Scenario: URL 摄取
+
+- **WHEN** 有权限用户提交合法 URL
+- **THEN** 返回文档与摄取任务
+- **AND** 文档出现在列表
+
+#### Scenario: 摄取参数错误
+
+- **WHEN** 后端返回 `PARAM_INVALID`
+- **THEN** 页面显示可读错误
+- **AND** 不把文档显示为已摄取
+
+### Requirement: 文档版本查看
+
+系统 SHALL 允许查看文档的版本历史，包括版本号、状态、checksum 与创建时间。
+
+#### Scenario: 查看版本
+
+- **WHEN** 用户点击文档的版本入口
+- **THEN** 显示该文档的版本列表
+
+#### Scenario: 版本为空
+
+- **WHEN** 文档尚无版本
+- **THEN** 显示空态
+
+### Requirement: 知识库发布
+
+系统 SHALL 允许有权限用户发布知识库快照。发布 MUST 二次确认；成功后 MUST 显示新发布的版本信息。
+
+#### Scenario: 发布成功
+
+- **WHEN** 有权限用户确认发布
+- **THEN** 后端创建知识库版本
+- **AND** 页面显示版本号与发布时间
+
+#### Scenario: 发布取消
+
+- **WHEN** 用户取消确认
+- **THEN** 不发起发布请求
+
+#### Scenario: 无可用版本
+
+- **WHEN** 后端因没有 ready 文档而拒绝
+- **THEN** 页面显示错误
+
+### Requirement: 工具列表与创建
+
+系统 SHALL 在所选工作空间展示工具列表，并允许有权限用户创建工具。工具列表 MUST 显示名称、状态与描述。
+
+#### Scenario: 工具列表
+
+- **WHEN** 用户选择工作空间
+- **THEN** 显示该工作空间的工具
+
+#### Scenario: 创建工具
+
+- **WHEN** 有权限用户提交名称与可选描述
+- **THEN** 工具出现在列表
+
+#### Scenario: 名称冲突
+
+- **WHEN** 名称已存在
+- **THEN** 页面显示冲突错误
+
+### Requirement: 工具版本创建
+
+系统 SHALL 允许有权限用户为工具创建不可变版本，包含方法、地址模板、请求/响应 Schema、响应字段、风险等级、身份等级、归属要求与超时。
+
+#### Scenario: 创建版本
+
+- **WHEN** 有权限用户提交合法版本定义
+- **THEN** 后端创建版本
+- **AND** 页面显示版本号与 checksum
+
+#### Scenario: Schema 非法
+
+- **WHEN** 请求 Schema 或响应 Schema 不是合法 JSON
+- **THEN** 页面在提交前显示字段错误
+- **AND** 不发起请求
+
+#### Scenario: 参数错误
+
+- **WHEN** 后端返回 `PARAM_INVALID`
+- **THEN** 页面显示错误
+- **AND** 保留用户输入
+
+### Requirement: 工具测试与凭证
+
+系统 SHALL 允许有权限用户用参数测试工具，并管理工具凭证：查看掩码列表、创建凭证、吊销凭证。凭证 MUST NOT 以明文展示。
+
+#### Scenario: 测试成功
+
+- **WHEN** 有权限用户提交合法参数
+- **THEN** 页面显示执行结果摘要
+
+#### Scenario: 测试结果未知
+
+- **WHEN** 后端返回 `TIMEOUT_UNKNOWN`
+- **THEN** 页面提示结果未知
+- **AND** 不自动重试
+
+#### Scenario: 创建凭证
+
+- **WHEN** 有权限用户提交 secret、header 与允许域名
+- **THEN** 列表显示掩码
+- **AND** 响应不含明文
+
+#### Scenario: 吊销凭证
+
+- **WHEN** 有权限用户确认吊销
+- **THEN** 凭证状态更新
+- **AND** 取消时不发请求
+
+### Requirement: 知识库与工具权限
+
+系统 SHALL 按 `knowledge:read/manage` 与 `tool:read/manage` 控制操作入口；隐藏入口 MUST NOT 作为授权手段，后端 403 MUST 显示为错误。
+
+#### Scenario: 只读用户
+
+- **WHEN** 用户只有读权限
+- **THEN** 不显示创建、上传、发布、测试或凭证写操作
+
+#### Scenario: 后端拒绝
+
+- **WHEN** 操作被后端以 403 拒绝
+- **THEN** 页面显示无权限错误
+- **AND** 不把操作显示为成功
+
+### Requirement: 模型供应商管理页面
+
+系统 SHALL 为平台管理员展示模型供应商列表，并允许创建供应商（名称、类型、base URL、API key）。列表 MUST 只显示掩码，任何 API 响应 MUST NOT 展示明文密钥；名称冲突 MUST 显示冲突错误。
+
+#### Scenario: 供应商列表
+
+- **WHEN** 平台管理员打开模型页面
+- **THEN** 显示供应商名称、类型、base URL、掩码与状态
+
+#### Scenario: 创建供应商
+
+- **WHEN** 平台管理员提交合法供应商信息
+- **THEN** 供应商出现在列表
+- **AND** 页面不显示明文 API key
+
+#### Scenario: 名称冲突
+
+- **WHEN** 供应商名称已存在
+- **THEN** 页面显示冲突错误
+
+#### Scenario: 非平台管理员
+
+- **WHEN** 租户用户访问模型页面
+- **THEN** 不渲染业务内容
+- **AND** 不发起越权请求
+
+### Requirement: 模型配置管理页面
+
+系统 SHALL 展示模型配置列表，并允许平台管理员基于启用中的供应商创建配置（名称、供应商、模型名、temperature、max tokens）。
+
+#### Scenario: 配置列表
+
+- **WHEN** 平台管理员打开模型页面
+- **THEN** 显示配置名称、供应商、模型名与参数
+
+#### Scenario: 创建配置
+
+- **WHEN** 平台管理员选择启用供应商并提交合法参数
+- **THEN** 配置出现在列表
+
+#### Scenario: 非法供应商
+
+- **WHEN** 后端拒绝不存在或停用的供应商
+- **THEN** 页面显示服务端错误
+- **AND** 保留用户输入
+
+### Requirement: Run 查询与详情
+
+系统 SHALL 允许按 Run ID 查询 Run 详情。详情 MUST 显示状态、Agent 版本、模型、token 用量、Trace ID 与错误码（如有）；查询不存在或跨租户 Run MUST 显示未找到。
+
+#### Scenario: 查询成功
+
+- **WHEN** 用户输入存在的 Run ID
+- **THEN** 页面显示 Run 详情
+
+#### Scenario: 未找到
+
+- **WHEN** Run 不存在或不在权限范围
+- **THEN** 页面显示未找到错误
+
+### Requirement: Run 全链路 Trace
+
+系统 SHALL 展示 Run 的 Trace 分段：Webhook、消息、处理记录、会话、Run、模型调用、检索、工具执行与发送。缺失分段 MUST 显示为空，不报错。
+
+#### Scenario: 完整链路
+
+- **WHEN** 用户查看有完整 Trace 的 Run
+- **THEN** 页面显示各分段标识与摘要
+
+#### Scenario: 缺失分段
+
+- **WHEN** Trace 缺少某一段
+- **THEN** 该段显示为空或“无记录”
+- **AND** 页面仍正常显示其他段
+
+### Requirement: Run 取消
+
+系统 SHALL 允许有权限用户取消 `queued` 或 `running` 的 Run。取消 MUST 二次确认；取消成功后 MUST 刷新 Run 状态，终态 Run MUST NOT 显示取消入口。
+
+#### Scenario: 取消成功
+
+- **WHEN** 有权限用户确认取消在途 Run
+- **THEN** 调用取消接口
+- **AND** Run 状态刷新
+
+#### Scenario: 取消取消
+
+- **WHEN** 用户关闭确认对话框
+- **THEN** 不发起取消请求
+
+#### Scenario: 终态 Run
+
+- **WHEN** Run 已成功、失败或取消
+- **THEN** 不显示取消入口
+
+### Requirement: 模型与运行权限
+
+系统 SHALL 按 `model:read/manage`、`run:read/run:cancel` 控制操作入口；隐藏入口 MUST NOT 作为授权手段，后端 403 MUST 显示为错误。
+
+#### Scenario: 只读用户
+
+- **WHEN** 用户只有读权限
+- **THEN** 不显示创建供应商/配置或取消 Run 的入口
+
+#### Scenario: 后端拒绝
+
+- **WHEN** 操作被后端以 403 拒绝
+- **THEN** 页面显示无权限错误
+- **AND** 不把操作显示为成功
+
+### Requirement: 审计日志查询页面
+
+系统 SHALL 提供审计日志页面，支持按 action、decision、resourceType、actorId 与时间范围过滤。查询 MUST 使用 `audit:read` 权限；租户用户 MUST 只能看到本租户记录。
+
+#### Scenario: 过滤查询
+
+- **WHEN** 用户提交一个或多个过滤条件
+- **THEN** 只显示满足条件的审计记录
+
+#### Scenario: 清空过滤
+
+- **WHEN** 用户清空过滤条件
+- **THEN** 恢复显示全部可见记录
+
+#### Scenario: 租户隔离
+
+- **WHEN** 租户用户查询审计日志
+- **THEN** 只显示本租户记录
+- **AND** 不泄露其他租户记录
+
+### Requirement: 审计 cursor 分页
+
+审计页面 MUST 使用 cursor + limit 分页，MUST NOT 使用 offset 或前端切片。上一页/下一页 MUST 使用对应游标；过滤条件变化 MUST 重置游标。
+
+#### Scenario: 下一页
+
+- **WHEN** 用户点击下一页
+- **THEN** 使用返回的 `next_cursor` 请求下一页
+- **AND** 不重复显示上一页记录
+
+#### Scenario: 过滤后重置
+
+- **WHEN** 用户修改过滤条件并提交
+- **THEN** 从第一页开始查询
+
+#### Scenario: 无更多记录
+
+- **WHEN** 没有 `next_cursor`
+- **THEN** 下一页不可用
+
+### Requirement: 审计详情
+
+列表 SHALL 展示时间、操作者、动作、资源、决定与详情摘要；用户 MUST 能展开查看单条记录的 details JSON。
+
+#### Scenario: 展开详情
+
+- **WHEN** 用户展开一条审计记录
+- **THEN** 显示该记录的 details 内容
+
+#### Scenario: 空列表
+
+- **WHEN** 查询结果为空
+- **THEN** 显示空态
+
+### Requirement: 审计错误与权限
+
+页面 SHALL 在请求失败时显示可重试错误；缺少 `audit:read` MUST NOT 渲染业务内容；后端 403 MUST 显示为错误。
+
+#### Scenario: 加载失败
+
+- **WHEN** 审计查询失败
+- **THEN** 显示可重试错误
+
+#### Scenario: 无权限
+
+- **WHEN** 当前主体缺少 `audit:read`
+- **THEN** 不渲染审计内容
+- **AND** 不发起越权请求

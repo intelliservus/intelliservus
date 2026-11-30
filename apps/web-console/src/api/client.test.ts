@@ -37,6 +37,29 @@ describe('API 客户端', () => {
     expect(captured!.get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
   });
 
+  it('postForm 以 multipart/form-data 发送且不设置 JSON Content-Type', async () => {
+    let contentType: string | null = null;
+    let field: FormDataEntryValue | null = null;
+
+    server.use(
+      http.post('*/api/v1/kb/1/documents', async ({ request }) => {
+        contentType = request.headers.get('content-type');
+        const form = await request.formData();
+        field = form.get('url');
+        return HttpResponse.json({ data: { ok: true }, meta: { request_id: 'r' } });
+      }),
+    );
+
+    const client = createApiClient();
+    const form = new FormData();
+    form.append('url', 'https://example.com/doc');
+    await client.postForm('kb/1/documents', form);
+
+    expect(contentType).toContain('multipart/form-data');
+    expect(contentType).not.toContain('application/json');
+    expect(field).toBe('https://example.com/doc');
+  });
+
   it('错误响应转换为带领域类别的 ApiError', async () => {
     server.use(
       http.get('*/api/v1/agents', () =>

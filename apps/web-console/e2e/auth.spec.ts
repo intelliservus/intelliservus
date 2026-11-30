@@ -36,7 +36,12 @@ async function mockAuthApi(page: Page) {
     if (path.endsWith('/auth/me')) {
       return route.fulfill({
         json: {
-          data: { user: { id: 'u1', display_name: 'E2E 用户' }, permissions },
+          data: {
+            user: { id: 'u1', display_name: 'E2E 用户' },
+            scope: 'platform',
+            tenant_id: null,
+            permissions,
+          },
           meta: { request_id: 'r' },
         },
       });

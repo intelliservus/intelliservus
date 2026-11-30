@@ -27,6 +27,8 @@ function renderGuard(session: SessionState) {
 const authenticated = (permissions: string[]): SessionState => ({
   status: 'authenticated',
   user: { id: 'u1', displayName: '测试用户' },
+  scope: 'tenant',
+  tenantId: 't1',
   permissions,
 });
 

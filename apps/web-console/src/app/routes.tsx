@@ -1,9 +1,36 @@
+import { type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { AppLayout } from '@/app/layout';
 import { appModules } from '@/app/modules';
 import { ModulePlaceholder } from '@/app/placeholder';
 import { RequirePermission } from '@/app/require-permission';
 import { LoginPage } from '@/features/auth/login-page';
+import { AgentDetailPage } from '@/features/agents/agent-detail-page';
+import { AgentsPage } from '@/features/agents/agents-page';
+import { AuditPage } from '@/features/audit/audit-page';
+import { ChannelsPage } from '@/features/channels/channels-page';
+import { KnowledgePage } from '@/features/knowledge/knowledge-page';
+import { ModelsPage } from '@/features/models/models-page';
+import { RunDetailPage } from '@/features/runs/run-detail-page';
+import { RunsPage } from '@/features/runs/runs-page';
+import { TenantDetailPage } from '@/features/tenants/tenant-detail-page';
+import { TenantsPage } from '@/features/tenants/tenants-page';
+import { ToolsPage } from '@/features/tools/tools-page';
+import { MembersPage } from '@/features/workspaces/members-page';
+import { WorkspaceDetailPage } from '@/features/workspaces/workspace-detail-page';
+import { WorkspacesPage } from '@/features/workspaces/workspaces-page';
+
+const modulePages: Record<string, ReactNode> = {
+  tenants: <TenantsPage />,
+  workspaces: <WorkspacesPage />,
+  channels: <ChannelsPage />,
+  agents: <AgentsPage />,
+  knowledge: <KnowledgePage />,
+  tools: <ToolsPage />,
+  models: <ModelsPage />,
+  runs: <RunsPage />,
+  audit: <AuditPage />,
+};
 
 export function AppRoutes() {
   return (
@@ -17,11 +44,53 @@ export function AppRoutes() {
             path={module.path}
             element={
               <RequirePermission permission={module.permission}>
-                <ModulePlaceholder title={module.title} description={module.description} />
+                {modulePages[module.path] ?? (
+                  <ModulePlaceholder title={module.title} description={module.description} />
+                )}
               </RequirePermission>
             }
           />
         ))}
+        <Route
+          path="tenants/:tenantId"
+          element={
+            <RequirePermission permission="tenant:read">
+              <TenantDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="workspaces/:workspaceId"
+          element={
+            <RequirePermission permission="workspace:read">
+              <WorkspaceDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="workspaces/:workspaceId/members"
+          element={
+            <RequirePermission permission="workspace:read">
+              <MembersPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="agents/:agentId"
+          element={
+            <RequirePermission permission="agent:read">
+              <AgentDetailPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="runs/:runId"
+          element={
+            <RequirePermission permission="run:read">
+              <RunDetailPage />
+            </RequirePermission>
+          }
+        />
         <Route
           path="*"
           element={<ModulePlaceholder title="页面不存在" description="请从左侧导航选择模块" />}

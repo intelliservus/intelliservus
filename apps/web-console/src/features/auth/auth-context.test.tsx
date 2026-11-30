@@ -34,6 +34,8 @@ describe('AuthProvider', () => {
       post: vi.fn().mockResolvedValue({ access_token: 'token-1', expires_in: 900 }),
       get: vi.fn().mockResolvedValue({
         user: { id: 'u1', display_name: '张三' },
+        scope: 'tenant',
+        tenant_id: 't1',
         permissions: ['agent:read'],
       }),
     });
@@ -80,6 +82,8 @@ describe('AuthProvider', () => {
       ) as unknown as ApiClient['post'],
       get: vi.fn().mockResolvedValue({
         user: { id: 'u1', display_name: '张三' },
+        scope: 'tenant',
+        tenant_id: 't1',
         permissions: [],
       }),
     });

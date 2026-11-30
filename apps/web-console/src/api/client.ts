@@ -67,7 +67,9 @@ export function createApiClient(config: ApiClientConfig = {}) {
       ...options.headers,
     };
 
-    if (options.body !== undefined) {
+    const isFormData =
+      typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body !== undefined && !isFormData) {
       headers['Content-Type'] = 'application/json';
     }
     if (token && !headers.Authorization) {
@@ -77,7 +79,12 @@ export function createApiClient(config: ApiClientConfig = {}) {
     return fetch(resolveUrl(baseUrl, path), {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body:
+        options.body === undefined
+          ? undefined
+          : isFormData
+            ? (options.body as BodyInit)
+            : JSON.stringify(options.body),
       signal: options.signal,
     });
   }
@@ -125,6 +132,14 @@ export function createApiClient(config: ApiClientConfig = {}) {
       request<T>(path, { ...options, method: 'GET' }),
     post: <T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
       request<T>(path, { ...options, method: 'POST', body }),
+    postForm: <T>(path: string, form: FormData, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
+      request<T>(path, { ...options, method: 'POST', body: form }),
+    patch: <T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
+      request<T>(path, { ...options, method: 'PATCH', body }),
+    put: <T>(path: string, body?: unknown, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
+      request<T>(path, { ...options, method: 'PUT', body }),
+    delete: <T>(path: string, options: Omit<RequestOptions, 'method' | 'body'> = {}) =>
+      request<T>(path, { ...options, method: 'DELETE' }),
   };
 }
 

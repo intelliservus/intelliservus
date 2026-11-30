@@ -6,6 +6,8 @@ export type AccessTokenPayload = { access_token: string; expires_in: number };
 
 export type SessionPayload = {
   user: { id: string; display_name: string };
+  scope: 'platform' | 'tenant';
+  tenant_id: string | null;
   permissions: string[];
 };
 

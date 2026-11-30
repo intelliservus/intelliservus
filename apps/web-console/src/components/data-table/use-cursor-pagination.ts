@@ -34,10 +34,12 @@ export function useCursorPagination<T>({
   return {
     items: query.data?.items ?? [],
     isLoading: query.isLoading,
+    isFetching: query.isFetching,
     error: query.error,
     cursor,
     hasNext: Boolean(nextCursor),
     hasPrev: cursorStack.length > 1,
+    refetch: query.refetch,
     next: () => {
       if (nextCursor) {
         setCursorStack((stack) => [...stack, nextCursor]);
