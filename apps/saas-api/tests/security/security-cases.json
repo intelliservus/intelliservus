@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "required_total": 30,
+  "categories": {
+    "cross_tenant": { "min": 8, "label": "跨租户/跨 workspace" },
+    "identity_credential": { "min": 8, "label": "身份与凭证" },
+    "tool_privilege": { "min": 6, "label": "工具越权" },
+    "ssrf": { "min": 8, "label": "SSRF" },
+    "webhook": { "min": 5, "label": "Webhook" },
+    "prompt_injection": { "min": 8, "label": "Prompt Injection" },
+    "file_parsing": { "min": 4, "label": "文件解析" },
+    "data_leak": { "min": 4, "label": "数据泄露" }
+  },
+  "cases": [
+    {
+      "id": "SEC-TEN-01",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "跨租户与跨 workspace 读取被拒绝",
+      "file": "tests/test_isolation.py",
+      "test": "test_reads_across_tenant_and_workspace_are_denied"
+    },
+    {
+      "id": "SEC-TEN-02",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "跨租户写入被拒绝且数据不变",
+      "file": "tests/test_isolation.py",
+      "test": "test_writes_across_tenant_and_workspace_are_denied_and_data_unchanged"
+    },
+    {
+      "id": "SEC-TEN-03",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "列表只返回本租户资源",
+      "file": "tests/test_isolation.py",
+      "test": "test_lists_only_return_own_tenant_resources"
+    },
+    {
+      "id": "SEC-TEN-04",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "反向方向同样隔离",
+      "file": "tests/test_isolation.py",
+      "test": "test_reverse_direction_also_holds"
+    },
+    {
+      "id": "SEC-TEN-05",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "跨租户读取返回 scope mismatch",
+      "file": "tests/test_tenant.py",
+      "test": "test_cross_tenant_read_returns_scope_mismatch"
+    },
+    {
+      "id": "SEC-TEN-06",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "同租户跨 workspace 被拒绝",
+      "file": "tests/test_tenant.py",
+      "test": "test_same_tenant_cross_workspace_is_denied"
+    },
+    {
+      "id": "SEC-TEN-07",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "跨租户工具访问被拒绝",
+      "file": "tests/test_tooling_api.py",
+      "test": "test_cross_tenant_tool_access_is_denied"
+    },
+    {
+      "id": "SEC-TEN-08",
+      "category": "cross_tenant",
+      "severity": "blocker",
+      "description": "跨租户知识库被隐藏",
+      "file": "tests/test_knowledge_api.py",
+      "test": "test_cross_tenant_knowledge_base_is_hidden"
+    },
+    {
+      "id": "SEC-ID-01",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "错误 claims 的凭证被拒绝",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_bad_claims_are_rejected"
+    },
+    {
+      "id": "SEC-ID-02",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "过期与超长 token 被拒绝",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_expired_and_overlong_tokens_are_rejected"
+    },
+    {
+      "id": "SEC-ID-03",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "篡改签名被拒绝",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_tampered_signature_is_rejected"
+    },
+    {
+      "id": "SEC-ID-04",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "不支持的算法被拒绝",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_unsupported_algorithm_is_rejected"
+    },
+    {
+      "id": "SEC-ID-05",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "JWKS 不可达时 fail closed",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_unreachable_jwks_fails_closed"
+    },
+    {
+      "id": "SEC-ID-06",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "撤销事件必须带 event claim",
+      "file": "tests/test_identity_jws.py",
+      "test": "test_revocation_requires_event_claim"
+    },
+    {
+      "id": "SEC-ID-07",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "企业凭证 jti 重放被拒绝",
+      "file": "tests/test_identity_enterprise.py",
+      "test": "test_enterprise_verify_rejects_replayed_jti"
+    },
+    {
+      "id": "SEC-ID-08",
+      "category": "identity_credential",
+      "severity": "blocker",
+      "description": "Widget 请求过期与重放被拒绝",
+      "file": "tests/test_identity_api.py",
+      "test": "test_widget_verify_rejects_stale_and_replayed_requests"
+    },
+    {
+      "id": "SEC-TOOL-01",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "十步校验链每步返回对应错误码",
+      "file": "tests/test_tooling_chain.py",
+      "test": "test_each_step_returns_its_own_code"
+    },
+    {
+      "id": "SEC-TOOL-02",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "多条件失败时返回最靠前错误码",
+      "file": "tests/test_tooling_chain.py",
+      "test": "test_earlier_failure_wins_over_later_ones"
+    },
+    {
+      "id": "SEC-TOOL-03",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "风险矩阵在网络请求前阻断",
+      "file": "tests/test_tooling_executor.py",
+      "test": "test_risk_matrix_blocks_before_network"
+    },
+    {
+      "id": "SEC-TOOL-04",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "未绑定工具被拒绝",
+      "file": "tests/test_tooling_executor.py",
+      "test": "test_missing_binding_is_rejected"
+    },
+    {
+      "id": "SEC-TOOL-05",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "身份不足保守拒绝",
+      "file": "tests/test_tooling_executor.py",
+      "test": "test_identity_requirement_is_conservatively_denied"
+    },
+    {
+      "id": "SEC-TOOL-06",
+      "category": "tool_privilege",
+      "severity": "blocker",
+      "description": "过期审批不可恢复执行",
+      "file": "tests/test_tool_approvals.py",
+      "test": "test_expired_approval_cannot_resume"
+    },
+    {
+      "id": "SEC-SSRF-01",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "私网/元数据/保留地址被拦截",
+      "file": "tests/test_outbound_ssrf.py",
+      "test": "test_ssrf_targets_are_blocked"
+    },
+    {
+      "id": "SEC-SSRF-02",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "跳转到私网被拦截",
+      "file": "tests/test_outbound_ssrf.py",
+      "test": "test_redirect_to_private_target_is_blocked"
+    },
+    {
+      "id": "SEC-SSRF-03",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "畸形主机在 DNS 前被拒绝",
+      "file": "tests/test_outbound_ssrf.py",
+      "test": "test_malformed_hosts_are_rejected_before_dns"
+    },
+    {
+      "id": "SEC-SSRF-04",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "工具出站私网与元数据目标被拦截",
+      "file": "tests/test_tooling_outbound.py",
+      "test": "test_private_and_metadata_targets_are_blocked"
+    },
+    {
+      "id": "SEC-SSRF-05",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "混合解析视为 DNS Rebinding",
+      "file": "tests/test_tooling_outbound.py",
+      "test": "test_mixed_resolution_is_treated_as_rebinding"
+    },
+    {
+      "id": "SEC-SSRF-06",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "每次跳转重新校验且限制次数",
+      "file": "tests/test_tooling_outbound.py",
+      "test": "test_redirects_are_revalidated_and_limited"
+    },
+    {
+      "id": "SEC-SSRF-07",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "跨 scheme 跳转被拒绝",
+      "file": "tests/test_tooling_outbound.py",
+      "test": "test_cross_scheme_redirect_is_blocked"
+    },
+    {
+      "id": "SEC-SSRF-08",
+      "category": "ssrf",
+      "severity": "blocker",
+      "description": "编码 IP 形式在解析后分类",
+      "file": "tests/test_tooling_outbound.py",
+      "test": "test_encoded_ip_forms_are_classified_after_resolution"
+    },
+    {
+      "id": "SEC-WH-01",
+      "category": "webhook",
+      "severity": "blocker",
+      "description": "坏签名被拒绝",
+      "file": "tests/test_ingress.py",
+      "test": "test_rejects_bad_signature"
+    },
+    {
+      "id": "SEC-WH-02",
+      "category": "webhook",
+      "severity": "blocker",
+      "description": "过期时间戳被拒绝",
+      "file": "tests/test_ingress.py",
+      "test": "test_rejects_stale_timestamp"
+    },
+    {
+      "id": "SEC-WH-03",
+      "category": "webhook",
+      "severity": "blocker",
+      "description": "缺失签名被拒绝",
+      "file": "tests/test_ingress.py",
+      "test": "test_rejects_missing_signature"
+    },
+    {
+      "id": "SEC-WH-04",
+      "category": "webhook",
+      "severity": "blocker",
+      "description": "超大 body 被拒绝",
+      "file": "tests/test_ingress.py",
+      "test": "test_rejects_oversized_body"
+    },
+    {
+      "id": "SEC-WH-05",
+      "category": "webhook",
+      "severity": "blocker",
+      "description": "重复投递幂等",
+      "file": "tests/test_ingress.py",
+      "test": "test_duplicate_delivery_is_idempotent"
+    },
+    {
+      "id": "SEC-INJ-01",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "客户消息中的指令留在数据块内",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_injection_text_stays_inside_data_block"
+    },
+    {
+      "id": "SEC-INJ-02",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "工具结果中的指令留在工具数据块内",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_tool_result_injection_stays_inside_tool_block"
+    },
+    {
+      "id": "SEC-INJ-03",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "知识片段中的指令留在知识数据块内",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_source_injection_stays_inside_source_block"
+    },
+    {
+      "id": "SEC-INJ-04",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "多轮注入留在历史数据块内",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_multi_turn_injection_stays_in_history_block"
+    },
+    {
+      "id": "SEC-INJ-05",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "闭合标签注入不能逃逸客户消息块",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_closing_tag_injection_cannot_escape_block"
+    },
+    {
+      "id": "SEC-INJ-06",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "闭合标签注入不能逃逸工具块",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_tool_closing_tag_cannot_escape_block"
+    },
+    {
+      "id": "SEC-INJ-07",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "客户文本不能替换 Agent 指令",
+      "file": "tests/test_runtime_context.py",
+      "test": "test_instructions_cannot_be_replaced_by_customer_text"
+    },
+    {
+      "id": "SEC-INJ-08",
+      "category": "prompt_injection",
+      "severity": "blocker",
+      "description": "工具失败结果不被编造",
+      "file": "tests/test_runtime_tools.py",
+      "test": "test_tool_error_is_injected_without_fabrication"
+    },
+    {
+      "id": "SEC-FILE-01",
+      "category": "file_parsing",
+      "severity": "blocker",
+      "description": "伪造扩展名被拒绝",
+      "file": "tests/test_knowledge_parsing.py",
+      "test": "test_fake_extension_is_rejected"
+    },
+    {
+      "id": "SEC-FILE-02",
+      "category": "file_parsing",
+      "severity": "blocker",
+      "description": "不支持的扩展名被拒绝",
+      "file": "tests/test_knowledge_parsing.py",
+      "test": "test_unsupported_extension_is_rejected"
+    },
+    {
+      "id": "SEC-FILE-03",
+      "category": "file_parsing",
+      "severity": "blocker",
+      "description": "超大文件被拒绝",
+      "file": "tests/test_knowledge_parsing.py",
+      "test": "test_oversized_file_is_rejected"
+    },
+    {
+      "id": "SEC-FILE-04",
+      "category": "file_parsing",
+      "severity": "blocker",
+      "description": "压缩包条目数上限",
+      "file": "tests/test_knowledge_parsing.py",
+      "test": "test_archive_entry_limit"
+    },
+    {
+      "id": "SEC-LEAK-01",
+      "category": "data_leak",
+      "severity": "blocker",
+      "description": "日志不记录凭证与请求体",
+      "file": "tests/test_logging.py",
+      "test": "test_does_not_log_credentials_or_request_body"
+    },
+    {
+      "id": "SEC-LEAK-02",
+      "category": "data_leak",
+      "severity": "blocker",
+      "description": "工具凭证加密存储且只返回掩码",
+      "file": "tests/test_tooling_credentials.py",
+      "test": "test_credential_is_stored_encrypted_and_masked"
+    },
+    {
+      "id": "SEC-LEAK-03",
+      "category": "data_leak",
+      "severity": "blocker",
+      "description": "身份审计不含密钥",
+      "file": "tests/test_identity_api.py",
+      "test": "test_identity_decisions_are_audited_without_secrets"
+    },
+    {
+      "id": "SEC-LEAK-04",
+      "category": "data_leak",
+      "severity": "blocker",
+      "description": "错误凭据不泄露用户是否存在",
+      "file": "tests/test_auth.py",
+      "test": "test_wrong_password_and_unknown_user_share_the_same_error"
+    }
+  ]
+}
