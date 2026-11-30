@@ -323,7 +323,11 @@ class DraftService:
                 sender_type="user",
             )
             updated = await ReplyDraftsRepository(conn).mark(
-                claimed.id, "sent", decided_by=decided_by, sent=True
+                claimed.id,
+                "sent",
+                decided_by=decided_by,
+                sent=True,
+                outbound_message_id=message_id,
             )
         await self._sender.clear_draft_label(
             tenant_id=tenant_id, conversation_id=draft.conversation_id

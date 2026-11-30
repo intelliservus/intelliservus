@@ -29,6 +29,7 @@ def _make_call(app: FastAPI, *, raise_app_exceptions: bool = True) -> Call:
         content: bytes | None = None,
         files: Any = None,
         data: Any = None,
+        params: dict[str, Any] | None = None,
     ) -> Response:
         async with AsyncClient(
             transport=ASGITransport(app=app, raise_app_exceptions=raise_app_exceptions),
@@ -36,7 +37,7 @@ def _make_call(app: FastAPI, *, raise_app_exceptions: bool = True) -> Call:
         ) as client:
             return await client.request(
                 method, path, headers=headers, json=json, content=content,
-                files=files, data=data,
+                files=files, data=data, params=params,
             )
 
     return _call

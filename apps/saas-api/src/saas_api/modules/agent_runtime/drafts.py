@@ -13,7 +13,7 @@ from ...database.repository import Repository
 DRAFT_COLUMNS = (
     "id, tenant_id, workspace_id, conversation_id, agent_run_id, content, "
     "confirmed_content, state, source_autonomy, note_external_id, decided_by, "
-    "decided_at, reason, created_at, expires_at, sent_at"
+    "decided_at, reason, created_at, expires_at, sent_at, outbound_message_id"
 )
 
 
@@ -35,6 +35,7 @@ class ReplyDraftRecord:
     created_at: datetime
     expires_at: datetime
     sent_at: datetime | None
+    outbound_message_id: str | None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -51,6 +52,7 @@ class ReplyDraftRecord:
             "createdAt": self.created_at.isoformat(),
             "expiresAt": self.expires_at.isoformat(),
             "sentAt": None if self.sent_at is None else self.sent_at.isoformat(),
+            "outboundMessageId": self.outbound_message_id,
         }
 
 
@@ -72,6 +74,9 @@ def _draft(row: dict[str, Any]) -> ReplyDraftRecord:
         created_at=row["created_at"],
         expires_at=row["expires_at"],
         sent_at=row["sent_at"],
+        outbound_message_id=(
+            None if row["outbound_message_id"] is None else str(row["outbound_message_id"])
+        ),
     )
 
 
@@ -173,6 +178,7 @@ class ReplyDraftsRepository(Repository):
         decided_by: str | None = None,
         reason: str | None = None,
         sent: bool = False,
+        outbound_message_id: str | None = None,
     ) -> ReplyDraftRecord | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
@@ -186,11 +192,12 @@ class ReplyDraftsRepository(Repository):
                        END,
                        reason = COALESCE(%s, reason),
                        sent_at = CASE WHEN %s THEN now() ELSE sent_at END,
+                       outbound_message_id = COALESCE(%s, outbound_message_id),
                        updated_at = now()
                  WHERE id = %s
                 RETURNING {DRAFT_COLUMNS}
                 """,
-                [state, decided_by, state, reason, sent, draft_id],
+                [state, decided_by, state, reason, sent, outbound_message_id, draft_id],
             )
             row = await cur.fetchone()
         return None if row is None else _draft(row)

@@ -883,6 +883,34 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /agent-runs/{id}/trace:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: getAgentRunTrace
+      summary: Agent Run 全链路 Trace
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Run Trace
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentRunTrace'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /workspaces/{id}/knowledge-bases:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -2056,6 +2084,188 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /audit-logs:
+    get:
+      operationId: listAuditLogs
+      summary: 审计日志查询
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: decision
+          in: query
+          schema:
+            type: string
+            enum: [allow, deny]
+        - name: resourceType
+          in: query
+          schema:
+            type: string
+        - name: actorId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: start
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: end
+          in: query
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: 审计日志页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuditLogPage'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /model-providers:
+    get:
+      operationId: listModelProviders
+      summary: 模型供应商列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 供应商列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelProvider'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createModelProvider
+      summary: 创建模型供应商
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModelProviderRequest'
+      responses:
+        '201':
+          description: 供应商
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModelProvider'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /model-configs:
+    get:
+      operationId: listModelConfigs
+      summary: 模型配置列表
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 配置列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelConfigEntry'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createModelConfig
+      summary: 创建模型配置
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateModelConfigRequest'
+      responses:
+        '201':
+          description: 模型配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ModelConfigEntry'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2073,6 +2283,12 @@ components:
   responses:
     BadRequest:
       description: 请求参数不合法
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Conflict:
+      description: 资源冲突
       content:
         application/json:
           schema:
@@ -2096,6 +2312,146 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorEnvelope'
   schemas:
+    AuditLog:
+      type: object
+      required:
+        [id, actorType, action, resourceType, decision, createdAt]
+      properties:
+        id:
+          type: integer
+        actorType:
+          type: string
+        actorId:
+          type: [string, 'null']
+          format: uuid
+        action:
+          type: string
+        resourceType:
+          type: string
+        resourceId:
+          type: [string, 'null']
+        tenantId:
+          type: [string, 'null']
+          format: uuid
+        workspaceId:
+          type: [string, 'null']
+          format: uuid
+        decision:
+          type: string
+          enum: [allow, deny]
+        details:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+    AuditLogPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+        next_cursor:
+          type: [string, 'null']
+    ModelProvider:
+      type: object
+      required: [id, name, kind, baseUrl, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [anthropic, openai]
+        baseUrl:
+          type: string
+        apiKeyMask:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [active, disabled]
+        createdAt:
+          type: string
+          format: date-time
+    CreateModelProviderRequest:
+      type: object
+      required: [name, kind, baseUrl, apiKey]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        kind:
+          type: string
+          enum: [anthropic, openai]
+        baseUrl:
+          type: string
+          minLength: 1
+          maxLength: 500
+        apiKey:
+          type: string
+          minLength: 1
+          maxLength: 500
+    ModelConfigEntry:
+      type: object
+      required:
+        [id, name, providerId, modelName, temperature, maxTokens, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        providerId:
+          type: string
+          format: uuid
+        modelName:
+          type: string
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+        maxTokens:
+          type: integer
+          minimum: 1
+          maximum: 200000
+        status:
+          type: string
+          enum: [active, disabled]
+        createdAt:
+          type: string
+          format: date-time
+    CreateModelConfigRequest:
+      type: object
+      required: [name, providerId, modelName]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        providerId:
+          type: string
+          format: uuid
+        modelName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        temperature:
+          type: number
+          minimum: 0
+          maximum: 2
+          default: 0.2
+        maxTokens:
+          type: integer
+          minimum: 1
+          maximum: 200000
+          default: 1024
     Tool:
       type: object
       required: [id, workspaceId, name, status]
@@ -2850,6 +3206,48 @@ components:
         finishedAt:
           type: [string, 'null']
           format: date-time
+    AgentRunTrace:
+      type: object
+      required: [runId, traceId, processing, modelCalls, tools]
+      properties:
+        runId:
+          type: string
+          format: uuid
+        traceId:
+          type: string
+        webhook:
+          type: [object, 'null']
+          additionalProperties: true
+        message:
+          type: [object, 'null']
+          additionalProperties: true
+        processing:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        conversation:
+          type: [object, 'null']
+          additionalProperties: true
+        run:
+          type: object
+          additionalProperties: true
+        modelCalls:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        retrieval:
+          type: object
+          additionalProperties: true
+        tools:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        delivery:
+          type: [object, 'null']
+          additionalProperties: true
     ModelConfig:
       type: object
       properties:

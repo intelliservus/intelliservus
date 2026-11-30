@@ -364,6 +364,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent-runs/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** Agent Run 全链路 Trace */
+        get: operations["getAgentRunTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{id}/knowledge-bases": {
         parameters: {
             query?: never;
@@ -951,10 +970,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 审计日志查询 */
+        get: operations["listAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 模型供应商列表 */
+        get: operations["listModelProviders"];
+        put?: never;
+        /** 创建模型供应商 */
+        post: operations["createModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-configs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 模型配置列表 */
+        get: operations["listModelConfigs"];
+        put?: never;
+        /** 创建模型配置 */
+        post: operations["createModelConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuditLog: {
+            id: number;
+            actorType: string;
+            /** Format: uuid */
+            actorId?: string | null;
+            action: string;
+            resourceType: string;
+            resourceId?: string | null;
+            /** Format: uuid */
+            tenantId?: string | null;
+            /** Format: uuid */
+            workspaceId?: string | null;
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            details?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditLogPage: {
+            items: components["schemas"]["AuditLog"][];
+            next_cursor: string | null;
+        };
+        ModelProvider: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "anthropic" | "openai";
+            baseUrl: string;
+            apiKeyMask?: string | null;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateModelProviderRequest: {
+            name: string;
+            /** @enum {string} */
+            kind: "anthropic" | "openai";
+            baseUrl: string;
+            apiKey: string;
+        };
+        ModelConfigEntry: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            providerId: string;
+            modelName: string;
+            temperature: number;
+            maxTokens: number;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateModelConfigRequest: {
+            name: string;
+            /** Format: uuid */
+            providerId: string;
+            modelName: string;
+            /** @default 0.2 */
+            temperature: number;
+            /** @default 1024 */
+            maxTokens: number;
+        };
         Tool: {
             /** Format: uuid */
             id: string;
@@ -1355,6 +1495,38 @@ export interface components {
             /** Format: date-time */
             finishedAt?: string | null;
         };
+        AgentRunTrace: {
+            /** Format: uuid */
+            runId: string;
+            traceId: string;
+            webhook?: {
+                [key: string]: unknown;
+            } | null;
+            message?: {
+                [key: string]: unknown;
+            } | null;
+            processing: {
+                [key: string]: unknown;
+            }[];
+            conversation?: {
+                [key: string]: unknown;
+            } | null;
+            run?: {
+                [key: string]: unknown;
+            };
+            modelCalls: {
+                [key: string]: unknown;
+            }[];
+            retrieval?: {
+                [key: string]: unknown;
+            };
+            tools: {
+                [key: string]: unknown;
+            }[];
+            delivery?: {
+                [key: string]: unknown;
+            } | null;
+        };
         ModelConfig: {
             provider?: string | null;
             name?: string | null;
@@ -1558,6 +1730,15 @@ export interface components {
     responses: {
         /** @description 请求参数不合法 */
         BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description 资源冲突 */
+        Conflict: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2530,6 +2711,34 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AgentRun"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAgentRunTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run Trace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentRunTrace"];
                         meta: components["schemas"]["ApiMeta"];
                     };
                 };
@@ -3734,6 +3943,153 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listAuditLogs: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                action?: string;
+                decision?: "allow" | "deny";
+                resourceType?: string;
+                actorId?: string;
+                start?: string;
+                end?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 审计日志页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AuditLogPage"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    listModelProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 供应商列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModelProvider"][];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModelProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description 供应商 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModelProvider"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    listModelConfigs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 配置列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModelConfigEntry"][];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createModelConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateModelConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description 模型配置 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ModelConfigEntry"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
 }

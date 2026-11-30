@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.logging import JsonLogger
@@ -80,6 +81,21 @@ class UsageRecorder:
                 usage_type=usage_type,
                 error=str(error),
             )
+
+
+async def list_for_run(conn: Any, agent_run_id: str) -> list[dict[str, Any]]:
+    async with conn.cursor(row_factory=dict_row) as cur:
+        await cur.execute(
+            """
+            SELECT id, provider, model, usage_type, quantity, latency_ms, occurred_at
+              FROM analytics.usage_ledger
+             WHERE agent_run_id = %s
+             ORDER BY occurred_at
+            """,
+            [agent_run_id],
+        )
+        rows = await cur.fetchall()
+    return [dict(row) for row in rows]
 
 
 def _unused(_: Any) -> None:  # pragma: no cover - 保留类型占位

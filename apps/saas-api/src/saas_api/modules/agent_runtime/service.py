@@ -15,15 +15,22 @@ from ..handoff.service import HandoffService
 from ..knowledge.retrieval import RetrievalService
 from ..model_gateway.gateway import ModelGateway
 from ..model_gateway.usage import UsageContext
-from ..support_adapter.repositories import OutboxEvent
+from ..model_gateway.usage import list_for_run as list_usage_for_run
+from ..support_adapter.repositories import MessagesRepository, OutboxEvent
 from ..support_adapter.service import ProcessingError
 from ..tooling.executor import ToolExecutor
+from ..tooling.repositories import ExecutionsRepository
 from .context import load_history
 from .delivery import DraftService
+from .drafts import ReplyDraftsRepository
 from .graph import build_graph
 from .model import ModelClient, ModelRequest, ModelResult
 from .repositories import AgentRunsRepository, StaleRunWrite
 from .tooling import RuntimeToolRunner, load_runtime_tools, tool_executor_for
+
+
+def _iso(value: Any) -> str | None:
+    return None if value is None else value.isoformat()
 
 
 class AgentRunService:
@@ -301,6 +308,126 @@ class AgentRunService:
         if run is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
+
+    async def get_run_trace(
+        self, principal: AuthenticatedUser, run_id: str
+    ) -> dict[str, Any]:
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            run = await AgentRunsRepository(conn).find_by_id(run_id)
+            if run is None:
+                raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
+            inbound = await MessagesRepository(conn).find_trace(
+                run.input_message_id, run.tenant_id
+            )
+            usage = await list_usage_for_run(conn, run.id)
+            tools = await ExecutionsRepository(conn).list_trace_for_run(run.id)
+            draft = await ReplyDraftsRepository(conn).find_by_run(run.id)
+
+        webhook = None
+        message = None
+        processing: list[dict[str, Any]] = []
+        conversation = None
+        if inbound is not None:
+            message = {
+                "id": str(inbound.message["id"]),
+                "externalId": inbound.message["external_id"],
+                "direction": inbound.message["direction"],
+                "conversationId": str(inbound.message["conversation_id"]),
+                "createdAt": _iso(inbound.message["created_at"]),
+            }
+            processing = [
+                {
+                    "id": str(row["id"]),
+                    "type": row["processing_type"],
+                    "status": row["status"],
+                    "createdAt": _iso(row["created_at"]),
+                }
+                for row in inbound.processing
+            ]
+            if inbound.conversation is not None:
+                conversation = {
+                    "id": str(inbound.conversation["id"]),
+                    "stateVersion": int(inbound.conversation["state_version"]),
+                    "aiStatus": inbound.conversation["ai_status"],
+                    "handoffStatus": inbound.conversation["handoff_status"],
+                }
+            if inbound.delivery is not None:
+                webhook = {
+                    "deliveryId": str(inbound.delivery["id"]),
+                    "eventType": inbound.delivery["event_type"],
+                    "receivedAt": _iso(inbound.delivery["received_at"]),
+                    "degraded": bool(inbound.delivery["degraded"]),
+                }
+                if inbound.support_event is not None:
+                    webhook.update(
+                        {
+                            "supportEventId": str(inbound.support_event["id"]),
+                            "supportEventType": inbound.support_event["event_type"],
+                            "supportEventStatus": inbound.support_event["status"],
+                            "supportEventAt": _iso(
+                                inbound.support_event["provider_created_at"]
+                            ),
+                        }
+                    )
+
+        return {
+            "runId": run.id,
+            "traceId": run.trace_id,
+            "webhook": webhook,
+            "message": message,
+            "processing": processing,
+            "conversation": conversation,
+            "run": {
+                "state": run.state,
+                "agentVersionId": run.agent_version_id,
+                "model": run.model,
+                "inputTokens": run.input_tokens,
+                "outputTokens": run.output_tokens,
+                "startedAt": _iso(run.started_at),
+                "finishedAt": _iso(run.finished_at),
+            },
+            "modelCalls": [
+                {
+                    "id": row["id"],
+                    "provider": row["provider"],
+                    "model": row["model"],
+                    "usageType": row["usage_type"],
+                    "quantity": row["quantity"],
+                    "latencyMs": row["latency_ms"],
+                    "occurredAt": _iso(row["occurred_at"]),
+                }
+                for row in usage
+            ],
+            "retrieval": {
+                "meta": run.retrieval,
+                "citations": run.citations,
+            },
+            "tools": [
+                {
+                    "id": str(row["id"]),
+                    "toolVersionId": str(row["tool_version_id"]),
+                    "riskLevel": row["risk_level"],
+                    "state": row["state"],
+                    "denyCode": row["deny_code"],
+                    "idempotencyKey": row["idempotency_key"],
+                    "latencyMs": row["latency_ms"],
+                    "createdAt": _iso(row["created_at"]),
+                    "finishedAt": _iso(row["finished_at"]),
+                }
+                for row in tools
+            ],
+            "delivery": None
+            if draft is None
+            else {
+                "draftId": draft.id,
+                "state": draft.state,
+                "sentAt": _iso(draft.sent_at),
+                "outboundMessageId": draft.outbound_message_id,
+            },
+        }
 
     async def _heartbeat(self, tenant_id: str, run_id: str, token: int) -> None:
         while True:

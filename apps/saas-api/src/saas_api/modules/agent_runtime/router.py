@@ -32,6 +32,18 @@ def _drafts(request: Request) -> DraftService:
     return DraftService(pool_of(request), settings_of(request), logger_of(request))
 
 
+@router.get("/agent-runs/{run_id}/trace")
+async def get_agent_run_trace(
+    run_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:read"))],
+) -> dict[str, Any]:
+    service = AgentRunService(
+        pool_of(request), settings_of(request), logger_of(request)
+    )
+    return envelope(await service.get_run_trace(principal, str(run_id)))
+
+
 @router.get("/agent-runs/{run_id}/draft")
 async def get_run_draft(
     run_id: uuid.UUID,

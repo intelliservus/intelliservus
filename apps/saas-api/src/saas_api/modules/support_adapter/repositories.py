@@ -37,6 +37,15 @@ class SupportEventRecord:
     degraded: bool
 
 
+@dataclass(frozen=True)
+class MessageTraceRecord:
+    message: dict[str, Any]
+    conversation: dict[str, Any] | None
+    processing: list[dict[str, Any]]
+    support_event: dict[str, Any] | None
+    delivery: dict[str, Any] | None
+
+
 class WebhookDeliveriesRepository(Repository):
     """投递记录。INSERT 由 Ingress 角色执行——该角色没有 SELECT，故不使用 RETURNING。"""
 
@@ -417,6 +426,80 @@ class ConversationsRepository(Repository):
 
 
 class MessagesRepository(Repository):
+    async def find_trace(
+        self, message_id: str, tenant_id: str
+    ) -> MessageTraceRecord | None:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, external_id, direction, conversation_id, created_at
+                  FROM support.messages
+                 WHERE id = %s AND tenant_id = %s
+                """,
+                [message_id, tenant_id],
+            )
+            message = await cur.fetchone()
+            if message is None:
+                return None
+            await cur.execute(
+                """
+                SELECT id, state_version, ai_status, handoff_status
+                  FROM support.conversations WHERE id = %s
+                """,
+                [message["conversation_id"]],
+            )
+            conversation = await cur.fetchone()
+            await cur.execute(
+                """
+                SELECT id, processing_type, status, created_at
+                  FROM integration.message_processing_records
+                 WHERE message_id = %s ORDER BY created_at
+                """,
+                [message_id],
+            )
+            processing = await cur.fetchall()
+            await cur.execute(
+                """
+                SELECT payload->>'support_event_id' AS support_event_id
+                  FROM integration.outbox_events
+                 WHERE event_type = 'agent.run.requested'
+                   AND payload->>'message_id' = %s
+                 ORDER BY created_at DESC LIMIT 1
+                """,
+                [message_id],
+            )
+            outbox = await cur.fetchone()
+            support_event = None
+            delivery = None
+            if outbox is not None and outbox["support_event_id"]:
+                await cur.execute(
+                    """
+                    SELECT id, event_type, status, provider_created_at,
+                           degraded, delivery_id, trace_id
+                      FROM support.support_events WHERE id = %s
+                    """,
+                    [outbox["support_event_id"]],
+                )
+                support_event = await cur.fetchone()
+                if support_event is not None:
+                    await cur.execute(
+                        """
+                        SELECT id, provider, account_id, delivery_key,
+                               event_type, received_at, degraded
+                          FROM integration.webhook_deliveries
+                         WHERE id = %s
+                        """,
+                        [support_event["delivery_id"]],
+                    )
+                    delivery = await cur.fetchone()
+        return MessageTraceRecord(
+            message=dict(message),
+            conversation=None if conversation is None else dict(conversation),
+            processing=[dict(row) for row in processing],
+            support_event=None if support_event is None else dict(support_event),
+            delivery=None if delivery is None else dict(delivery),
+        )
+
     async def is_ai_message(self, conversation_id: str, external_id: str) -> bool:
         async with self.conn.cursor() as cur:
             await cur.execute(

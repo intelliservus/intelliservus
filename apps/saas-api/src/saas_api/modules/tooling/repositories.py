@@ -677,6 +677,23 @@ class ExecutionsRepository(Repository):
             rows = await cur.fetchall()
         return [_execution(row) for row in rows]
 
+    async def list_trace_for_run(self, agent_run_id: str) -> list[dict[str, Any]]:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT e.id, e.tool_version_id, e.idempotency_key, e.state,
+                       e.deny_code, e.latency_ms, e.trace_id, e.created_at,
+                       e.finished_at, v.risk_level
+                  FROM tooling.tool_executions e
+                  JOIN tooling.tool_versions v ON v.id = e.tool_version_id
+                 WHERE e.agent_run_id = %s
+                 ORDER BY e.created_at
+                """,
+                [agent_run_id],
+            )
+            rows = await cur.fetchall()
+        return [dict(row) for row in rows]
+
     async def mark_state(
         self,
         execution_id: str,
