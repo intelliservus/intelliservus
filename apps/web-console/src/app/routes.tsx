@@ -9,6 +9,7 @@ import { AgentDetailPage } from '@/features/agents/agent-detail-page';
 import { AgentsPage } from '@/features/agents/agents-page';
 import { AuditPage } from '@/features/audit/audit-page';
 import { ChannelsPage } from '@/features/channels/channels-page';
+import { IdentityPage } from '@/features/identity/identity-page';
 import { KnowledgePage } from '@/features/knowledge/knowledge-page';
 import { ModelsPage } from '@/features/models/models-page';
 import { RunDetailPage } from '@/features/runs/run-detail-page';
@@ -25,6 +26,7 @@ const modulePages: Record<string, ReactNode> = {
   workspaces: <WorkspacesPage />,
   channels: <ChannelsPage />,
   agents: <AgentsPage />,
+  identity: <IdentityPage />,
   knowledge: <KnowledgePage />,
   tools: <ToolsPage />,
   models: <ModelsPage />,

@@ -1222,7 +1222,7 @@ export interface components {
             credential: string;
         };
         IdentityConfigRequest: {
-            issuers?: components["schemas"]["IssuerConfig"][];
+            issuers?: components["schemas"]["IssuerConfigRequest"][];
             widget_secrets?: {
                 /** Format: uuid */
                 channel_id: string;
@@ -1236,6 +1236,11 @@ export interface components {
                 channelId: string;
                 configured: boolean;
             }[];
+        };
+        IssuerConfigRequest: {
+            issuer: string;
+            jwks_url: string;
+            algorithms?: "ES256"[];
         };
         IssuerConfig: {
             issuer: string;

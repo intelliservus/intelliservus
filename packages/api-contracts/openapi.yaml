@@ -2713,7 +2713,7 @@ components:
         issuers:
           type: array
           items:
-            $ref: '#/components/schemas/IssuerConfig'
+            $ref: '#/components/schemas/IssuerConfigRequest'
         widget_secrets:
           type: array
           items:
@@ -2744,6 +2744,20 @@ components:
                 format: uuid
               configured:
                 type: boolean
+    IssuerConfigRequest:
+      type: object
+      additionalProperties: false
+      required: [issuer, jwks_url]
+      properties:
+        issuer:
+          type: string
+        jwks_url:
+          type: string
+        algorithms:
+          type: array
+          items:
+            type: string
+            enum: [ES256]
     IssuerConfig:
       type: object
       required: [issuer, jwksUrl]
