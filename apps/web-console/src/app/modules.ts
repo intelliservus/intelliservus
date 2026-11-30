@@ -12,6 +12,7 @@ export const appModules: readonly AppModule[] = [
   { path: 'channels', title: '渠道', description: '渠道配置与 Chatwoot Account / Inbox 映射', permission: 'channel:read' },
   { path: 'agents', title: 'Agent', description: '草稿、配置、版本、发布与回滚', permission: 'agent:read' },
   { path: 'identity', title: '身份', description: '企业 issuer、Widget 密钥与身份链接', permission: 'identity:read' },
+  { path: 'collaboration', title: '协作', description: '接管、A1 草稿、离线留言与工具审批', permission: 'handoff:read' },
   { path: 'knowledge', title: '知识库', description: '文档摄取、版本与发布', permission: 'knowledge:read' },
   { path: 'tools', title: '工具', description: '工具定义、版本、凭证与执行记录', permission: 'tool:read' },
   { path: 'models', title: '模型', description: '模型供应商与模型配置', permission: 'model:read' },

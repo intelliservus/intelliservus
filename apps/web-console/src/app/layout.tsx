@@ -11,6 +11,7 @@ const navItems = [
   { to: '/channels', label: '渠道' },
   { to: '/agents', label: 'Agent' },
   { to: '/identity', label: '身份' },
+  { to: '/collaboration', label: '协作' },
   { to: '/knowledge', label: '知识库' },
   { to: '/tools', label: '工具' },
   { to: '/models', label: '模型' },
