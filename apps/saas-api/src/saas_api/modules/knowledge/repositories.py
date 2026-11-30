@@ -483,6 +483,31 @@ class KnowledgeBaseVersionsRepository(Repository):
             "snapshot": dict(row["snapshot_json"] or {}),
         }
 
+    async def list_for_kb(self, knowledge_base_id: str) -> list[dict[str, Any]]:
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT id, knowledge_base_id, workspace_id, version_no,
+                       snapshot_json, published_at
+                  FROM knowledge.knowledge_base_versions
+                 WHERE knowledge_base_id = %s
+                 ORDER BY version_no
+                """,
+                [knowledge_base_id],
+            )
+            rows = await cur.fetchall()
+        return [
+            {
+                "id": str(row["id"]),
+                "knowledgeBaseId": str(row["knowledge_base_id"]),
+                "workspaceId": str(row["workspace_id"]),
+                "versionNo": int(row["version_no"]),
+                "snapshot": dict(row["snapshot_json"] or {}),
+                "publishedAt": row["published_at"].isoformat(),
+            }
+            for row in rows
+        ]
+
     async def publish(
         self,
         *,

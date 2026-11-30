@@ -275,6 +275,14 @@ class KnowledgeService:
             versions = await DocumentVersionsRepository(conn).list_for_document(document.id)
         return [version.to_dict() for version in versions]
 
+    async def list_kb_versions(
+        self, principal: AuthenticatedUser, kb_id: str
+    ) -> list[dict[str, Any]]:
+        kb = await self._load_kb(principal, kb_id)
+        async with tenant_context(self._pool, kb.tenant_id) as conn:
+            versions = await KnowledgeBaseVersionsRepository(conn).list_for_kb(kb.id)
+        return versions
+
     async def publish(
         self,
         principal: AuthenticatedUser,

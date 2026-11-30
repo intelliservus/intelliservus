@@ -16,6 +16,31 @@ from .service import AgentRunService
 router = APIRouter()
 
 
+@router.get("/workspaces/{workspace_id}/agent-runs")
+async def list_agent_runs(
+    workspace_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:read"))],
+    limit: int = 20,
+    cursor: str | None = None,
+    conversation_id: uuid.UUID | None = None,
+    state: str | None = None,
+) -> dict[str, Any]:
+    service = AgentRunService(
+        pool_of(request), settings_of(request), logger_of(request)
+    )
+    return envelope(
+        await service.list_runs(
+            principal,
+            str(workspace_id),
+            limit=limit,
+            cursor=cursor,
+            conversation_id=None if conversation_id is None else str(conversation_id),
+            state=state,
+        )
+    )
+
+
 @router.get("/agent-runs/{run_id}")
 async def get_agent_run(
     run_id: uuid.UUID,

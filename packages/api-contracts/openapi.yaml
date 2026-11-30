@@ -855,6 +855,57 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
 
+  /workspaces/{id}/agent-runs:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listWorkspaceAgentRuns
+      summary: 工作空间的 Agent Run 列表
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: conversation_id
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: state
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Run 分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AgentRunPage'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /agent-runs/{id}:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -1080,6 +1131,35 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /kb/{id}/versions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listKnowledgeBaseVersions
+      summary: 知识库发布版本
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeBaseVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /kb/{id}/publish:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -1186,6 +1266,32 @@ paths:
   /tools/{id}/versions:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listToolVersions
+      summary: 工具版本历史
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ToolVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     post:
       operationId: createToolVersion
       summary: 创建不可变工具版本
@@ -1208,6 +1314,51 @@ paths:
                 properties:
                   data:
                     $ref: '#/components/schemas/ToolVersion'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /tools/{id}/executions:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listToolExecutions
+      summary: 工具执行记录
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+        - name: state
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 执行记录分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ToolExecutionPage'
                   meta:
                     $ref: '#/components/schemas/ApiMeta'
         '400':
@@ -2472,6 +2623,55 @@ components:
         createdAt:
           type: string
           format: date-time
+    ToolExecution:
+      type: object
+      required: [id, toolVersionId, state, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        toolVersionId:
+          type: string
+          format: uuid
+        agentRunId:
+          type: [string, 'null']
+          format: uuid
+        state:
+          type: string
+        step:
+          type: [integer, 'null']
+        denyCode:
+          type: [string, 'null']
+        inputSummary:
+          type: object
+          additionalProperties: true
+        outputSummary:
+          type: object
+          additionalProperties: true
+        latencyMs:
+          type: [integer, 'null']
+        responseBytes:
+          type: [integer, 'null']
+        isTest:
+          type: boolean
+        reviewStatus:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+    ToolExecutionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ToolExecution'
+        next_cursor:
+          type: [string, 'null']
     ToolVersion:
       type: object
       required:
@@ -3220,6 +3420,19 @@ components:
         finishedAt:
           type: [string, 'null']
           format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    AgentRunPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentRun'
+        next_cursor:
+          type: [string, 'null']
     AgentRunTrace:
       type: object
       required: [runId, traceId, processing, modelCalls, tools]

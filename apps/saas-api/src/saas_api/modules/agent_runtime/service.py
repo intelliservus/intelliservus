@@ -6,6 +6,7 @@ from typing import Any
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.config import Settings
+from ...common.cursor import decode_cursor, encode_cursor
 from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
@@ -18,6 +19,7 @@ from ..model_gateway.usage import UsageContext
 from ..model_gateway.usage import list_for_run as list_usage_for_run
 from ..support_adapter.repositories import MessagesRepository, OutboxEvent
 from ..support_adapter.service import ProcessingError
+from ..tenant.repositories import WorkspacesRepository
 from ..tooling.executor import ToolExecutor
 from ..tooling.repositories import ExecutionsRepository
 from .context import load_history
@@ -308,6 +310,42 @@ class AgentRunService:
         if run is None:
             raise AppError(404, "RESOURCE_NOT_FOUND", "agent run not found")
         return run.to_dict()
+
+    async def list_runs(
+        self,
+        principal: AuthenticatedUser,
+        workspace_id: str,
+        *,
+        limit: int,
+        cursor: str | None,
+        conversation_id: str | None,
+        state: str | None,
+    ) -> dict[str, Any]:
+        if limit < 1 or limit > 100:
+            raise AppError(400, "PARAM_INVALID", "limit must be between 1 and 100")
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            workspace = await WorkspacesRepository(conn).find_by_id(workspace_id)
+            if workspace is None:
+                raise AppError(404, "RESOURCE_NOT_FOUND", "workspace not found")
+            rows = await AgentRunsRepository(conn).list_for_workspace(
+                workspace_id=workspace_id,
+                limit=limit,
+                cursor=decode_cursor(cursor) if cursor else None,
+                conversation_id=conversation_id,
+                state=state,
+            )
+        has_more = len(rows) > limit
+        items = rows[:limit]
+        next_cursor = None
+        if has_more and items:
+            next_cursor = encode_cursor(items[-1].created_at, items[-1].id)
+        return {
+            "items": [run.summary_dict() for run in items],
+            "next_cursor": next_cursor,
+        }
 
     async def get_run_trace(
         self, principal: AuthenticatedUser, run_id: str

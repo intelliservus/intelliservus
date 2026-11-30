@@ -345,6 +345,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{id}/agent-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** 工作空间的 Agent Run 列表 */
+        get: operations["listWorkspaceAgentRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agent-runs/{id}": {
         parameters: {
             query?: never;
@@ -442,6 +461,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/kb/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** 知识库发布版本 */
+        get: operations["listKnowledgeBaseVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/kb/{id}/publish": {
         parameters: {
             query?: never;
@@ -490,10 +528,30 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** 工具版本历史 */
+        get: operations["listToolVersions"];
         put?: never;
         /** 创建不可变工具版本 */
         post: operations["createToolVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools/{id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        /** 工具执行记录 */
+        get: operations["listToolExecutions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1107,6 +1165,35 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
         };
+        ToolExecution: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            toolVersionId: string;
+            /** Format: uuid */
+            agentRunId?: string | null;
+            state: string;
+            step?: number | null;
+            denyCode?: string | null;
+            inputSummary?: {
+                [key: string]: unknown;
+            };
+            outputSummary?: {
+                [key: string]: unknown;
+            };
+            latencyMs?: number | null;
+            responseBytes?: number | null;
+            isTest?: boolean;
+            reviewStatus?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            finishedAt?: string | null;
+        };
+        ToolExecutionPage: {
+            items: components["schemas"]["ToolExecution"][];
+            next_cursor: string | null;
+        };
         ToolVersion: {
             /** Format: uuid */
             id: string;
@@ -1499,6 +1586,12 @@ export interface components {
             startedAt?: string | null;
             /** Format: date-time */
             finishedAt?: string | null;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        AgentRunPage: {
+            items: components["schemas"]["AgentRun"][];
+            next_cursor: string | null;
         };
         AgentRunTrace: {
             /** Format: uuid */
@@ -2697,6 +2790,40 @@ export interface operations {
             };
         };
     };
+    listWorkspaceAgentRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                conversation_id?: string;
+                state?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run 分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AgentRunPage"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAgentRun: {
         parameters: {
             query?: never;
@@ -2925,6 +3052,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    listKnowledgeBaseVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KnowledgeBaseVersion"][];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     publishKnowledgeBase: {
         parameters: {
             query?: never;
@@ -3028,6 +3183,34 @@ export interface operations {
             };
         };
     };
+    listToolVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 版本列表 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ToolVersion"][];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     createToolVersion: {
         parameters: {
             query?: never;
@@ -3051,6 +3234,39 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["ToolVersion"];
+                        meta: components["schemas"]["ApiMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listToolExecutions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                state?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ResourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 执行记录分页 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ToolExecutionPage"];
                         meta: components["schemas"]["ApiMeta"];
                     };
                 };

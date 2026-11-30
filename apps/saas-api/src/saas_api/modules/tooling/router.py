@@ -62,6 +62,35 @@ async def create_tool_version(
     return envelope(await _service(request).create_version(principal, str(tool_id), body))
 
 
+@router.get("/tools/{tool_id}/versions")
+async def list_tool_versions(
+    tool_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:read"))],
+) -> dict[str, Any]:
+    return envelope(await _service(request).list_versions(principal, str(tool_id)))
+
+
+@router.get("/tools/{tool_id}/executions")
+async def list_tool_executions(
+    tool_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("tool:read"))],
+    limit: int = 20,
+    cursor: str | None = None,
+    state: str | None = None,
+) -> dict[str, Any]:
+    return envelope(
+        await _service(request).list_executions(
+            principal,
+            str(tool_id),
+            limit=limit,
+            cursor=cursor,
+            state=state,
+        )
+    )
+
+
 @router.post("/tools/{tool_id}/test")
 async def test_tool(
     tool_id: uuid.UUID,

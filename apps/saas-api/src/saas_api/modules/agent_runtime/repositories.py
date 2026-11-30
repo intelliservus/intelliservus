@@ -40,6 +40,7 @@ class AgentRunRecord:
     tool_calls: list[dict[str, Any]]
     started_at: datetime | None
     finished_at: datetime | None
+    created_at: datetime
     fencing_token: int = 0
     lease_until: datetime | None = None
     locked_by: str | None = None
@@ -67,6 +68,25 @@ class AgentRunRecord:
             "toolCalls": self.tool_calls,
             "startedAt": self.started_at.isoformat() if self.started_at else None,
             "finishedAt": self.finished_at.isoformat() if self.finished_at else None,
+            "createdAt": self.created_at.isoformat(),
+        }
+
+    def summary_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "workspaceId": self.workspace_id,
+            "conversationId": self.conversation_id,
+            "agentId": self.agent_id,
+            "agentVersionId": self.agent_version_id,
+            "state": self.state,
+            "errorCode": self.error_code,
+            "model": self.model,
+            "inputTokens": self.input_tokens,
+            "outputTokens": self.output_tokens,
+            "traceId": self.trace_id,
+            "startedAt": self.started_at.isoformat() if self.started_at else None,
+            "finishedAt": self.finished_at.isoformat() if self.finished_at else None,
+            "createdAt": self.created_at.isoformat(),
         }
 
 
@@ -307,7 +327,7 @@ class AgentRunsRepository(Repository):
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
                        citations, retrieval, tool_calls, started_at, finished_at,
-                       fencing_token, lease_until, locked_by
+                       fencing_token, lease_until, locked_by, created_at
                   FROM agent.agent_runs
                  WHERE input_message_id = %s AND agent_version_id = %s
                 """,
@@ -325,13 +345,50 @@ class AgentRunsRepository(Repository):
                        output_draft, error_code, model, input_tokens, output_tokens,
                        trace_id, context_truncated, truncated_messages,
                        citations, retrieval, tool_calls, started_at, finished_at,
-                       fencing_token, lease_until, locked_by
+                       fencing_token, lease_until, locked_by, created_at
                   FROM agent.agent_runs WHERE id = %s
                 """,
                 [run_id],
             )
             row = await cur.fetchone()
         return None if row is None else _run(row)
+
+    async def list_for_workspace(
+        self,
+        *,
+        workspace_id: str,
+        limit: int,
+        cursor: tuple[datetime, str] | None,
+        conversation_id: str | None,
+        state: str | None,
+    ) -> list[AgentRunRecord]:
+        clauses = ["workspace_id = %s"]
+        params: list[Any] = [workspace_id]
+        if conversation_id is not None:
+            clauses.append("conversation_id = %s")
+            params.append(conversation_id)
+        if state is not None:
+            clauses.append("state = %s")
+            params.append(state)
+        if cursor is not None:
+            clauses.append("(created_at, id) < (%s, %s)")
+            params.extend(cursor)
+        params.append(limit + 1)
+        sql = (
+            "SELECT id, tenant_id, workspace_id, conversation_id, channel_id, "
+            "input_message_id, agent_id, agent_version_id, state, output_draft, "
+            "error_code, model, input_tokens, output_tokens, trace_id, "
+            "context_truncated, truncated_messages, citations, retrieval, "
+            "tool_calls, started_at, finished_at, fencing_token, lease_until, "
+            "locked_by, created_at "
+            "FROM agent.agent_runs WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY created_at DESC, id DESC LIMIT %s"
+        )
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(sql, params)
+            rows = await cur.fetchall()
+        return [_run(row) for row in rows]
 
 
 def _run(row: dict[str, Any]) -> AgentRunRecord:
@@ -358,6 +415,7 @@ def _run(row: dict[str, Any]) -> AgentRunRecord:
         tool_calls=list(row["tool_calls"] or []),
         started_at=row["started_at"],
         finished_at=row["finished_at"],
+        created_at=row["created_at"],
         fencing_token=int(row["fencing_token"]),
         lease_until=row["lease_until"],
         locked_by=row["locked_by"],

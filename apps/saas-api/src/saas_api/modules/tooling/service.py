@@ -6,6 +6,7 @@ from uuid import uuid4
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.config import Settings
+from ...common.cursor import decode_cursor, encode_cursor
 from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
@@ -53,6 +54,43 @@ class ToolingService:
         async with tenant_context(self._pool, tenant_id) as conn:
             tools = await ToolsRepository(conn).list_for_workspace(workspace_id)
         return [tool.to_dict() for tool in tools]
+
+    async def list_versions(
+        self, principal: AuthenticatedUser, tool_id: str
+    ) -> list[dict[str, Any]]:
+        tool = await self._load_tool(principal, tool_id)
+        async with tenant_context(self._pool, tool.tenant_id) as conn:
+            versions = await ToolsRepository(conn).list_versions(tool.id)
+        return [version.to_dict() for version in versions]
+
+    async def list_executions(
+        self,
+        principal: AuthenticatedUser,
+        tool_id: str,
+        *,
+        limit: int,
+        cursor: str | None,
+        state: str | None,
+    ) -> dict[str, Any]:
+        if limit < 1 or limit > 100:
+            raise AppError(400, "PARAM_INVALID", "limit must be between 1 and 100")
+        tool = await self._load_tool(principal, tool_id)
+        async with tenant_context(self._pool, tool.tenant_id) as conn:
+            rows = await ExecutionsRepository(conn).list_for_tool(
+                tool_id=tool.id,
+                limit=limit,
+                cursor=decode_cursor(cursor) if cursor else None,
+                state=state,
+            )
+        has_more = len(rows) > limit
+        items = rows[:limit]
+        next_cursor = None
+        if has_more and items:
+            next_cursor = encode_cursor(items[-1].created_at, items[-1].id)
+        return {
+            "items": [execution.to_dict() for execution in items],
+            "next_cursor": next_cursor,
+        }
 
     async def create_tool(
         self,

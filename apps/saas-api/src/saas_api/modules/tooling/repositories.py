@@ -677,6 +677,35 @@ class ExecutionsRepository(Repository):
             rows = await cur.fetchall()
         return [_execution(row) for row in rows]
 
+    async def list_for_tool(
+        self,
+        *,
+        tool_id: str,
+        limit: int,
+        cursor: tuple[datetime, str] | None,
+        state: str | None,
+    ) -> list[ExecutionRecord]:
+        clauses = [
+            "tool_version_id IN (SELECT id FROM tooling.tool_versions WHERE tool_id = %s)"
+        ]
+        params: list[Any] = [tool_id]
+        if state is not None:
+            clauses.append("state = %s")
+            params.append(state)
+        if cursor is not None:
+            clauses.append("(created_at, id) < (%s, %s)")
+            params.extend(cursor)
+        params.append(limit + 1)
+        sql = (
+            f"SELECT {_EXECUTION_COLUMNS} FROM tooling.tool_executions WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY created_at DESC, id DESC LIMIT %s"
+        )
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(sql, params)
+            rows = await cur.fetchall()
+        return [_execution(row) for row in rows]
+
     async def list_trace_for_run(self, agent_run_id: str) -> list[dict[str, Any]]:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(

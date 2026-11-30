@@ -94,6 +94,19 @@ async def list_document_versions(
     )
 
 
+@router.get("/kb/{kb_id}/versions")
+async def list_kb_versions(
+    kb_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[
+        AuthenticatedUser, Depends(require_permission("knowledge:read"))
+    ],
+) -> dict[str, Any]:
+    return envelope(
+        await _service(request).list_kb_versions(principal, str(kb_id))
+    )
+
+
 @router.post("/kb/{kb_id}/publish", status_code=201)
 async def publish_knowledge_base(
     kb_id: uuid.UUID,
