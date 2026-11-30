@@ -25,6 +25,8 @@ PLATFORM_PERMISSIONS: tuple[str, ...] = (
     "handoff:read",
     "handoff:manage",
     "audit:read",
+    "model:read",
+    "model:manage",
 )
 
 TENANT_ADMIN_PERMISSIONS: tuple[str, ...] = (

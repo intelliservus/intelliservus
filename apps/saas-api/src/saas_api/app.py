@@ -26,6 +26,7 @@ from .modules.health.router import router as health_router
 from .modules.identity.router import router as identity_router
 from .modules.ingress.router import router as ingress_router
 from .modules.knowledge.router import router as knowledge_router
+from .modules.model_gateway.config_router import router as model_config_router
 from .modules.tenant.router import router as tenant_router
 from .modules.tooling.router import router as tooling_router
 
@@ -69,6 +70,7 @@ def create_app(
     application.include_router(identity_router, prefix="/api/v1")
     application.include_router(handoff_router, prefix="/api/v1")
     application.include_router(audit_router, prefix="/api/v1")
+    application.include_router(model_config_router, prefix="/api/v1")
 
     @application.exception_handler(AppError)
     async def _handle_app_error(_request: Request, exc: AppError) -> JSONResponse:
