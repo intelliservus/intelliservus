@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
+import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -22,89 +23,53 @@ import {
 } from '@/features/collaboration/collaboration-hooks';
 import { useKnowledgeBases } from '@/features/knowledge/knowledge-hooks';
 import { useWorkspaceRuns } from '@/features/runs/runs-hooks';
-import { useTenants } from '@/features/tenants/tenants-hooks';
 import { useTools } from '@/features/tools/tools-hooks';
-import { WorkspacePicker } from '@/features/workspaces/workspace-picker';
-import { useWorkspaces } from '@/features/workspaces/workspaces-hooks';
 
 export function OverviewPage() {
   const session = useSession();
+  const scope = useScope();
+
   if (session.status !== 'authenticated') {
     return null;
   }
-  return session.scope === 'platform' ? <PlatformOverview /> : <TenantOverview />;
-}
-
-function PlatformOverview() {
-  const api = useApi();
-  const tenants = useTenants(api);
-  const [tenantId, setTenantId] = useState('');
-  const [workspaceId, setWorkspaceId] = useState('');
-  const workspaces = useWorkspaces(api, tenantId || undefined, {
-    enabled: Boolean(tenantId),
-  });
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">工作台</h1>
-        <p className="text-sm text-muted-foreground">
-          平台与工作空间的关键状态、待办与最近运行。
-        </p>
-      </header>
-
-      <WorkspacePicker
-        value={workspaceId}
-        onChange={setWorkspaceId}
-        onTenantChange={setTenantId}
+      <PageHeader
+        title="工作台"
+        description={
+          scope.isPlatform
+            ? '平台与工作空间的关键状态、待办与最近运行。'
+            : '本租户工作空间的关键状态、待办与最近运行。'
+        }
       />
 
-      <section className="grid gap-3 sm:grid-cols-2">
-        <MetricCard
-          label="租户数"
-          value={tenants.data?.length}
-          isLoading={tenants.isPending}
-          isError={tenants.isError}
-          onRetry={() => void tenants.refetch()}
-        />
-        <MetricCard
-          label="当前租户工作空间数"
-          value={workspaces.data?.length}
-          isLoading={!tenantId || workspaces.isPending}
-          isError={workspaces.isError}
-          onRetry={() => void workspaces.refetch()}
-        />
-      </section>
-
-      {workspaceId ? (
-        <WorkspaceDashboard workspaceId={workspaceId} />
-      ) : (
-        <PageEmpty title="尚未选择工作空间" description="选择工作空间后查看关键状态。" />
+      {scope.isPlatform && (
+        <section className="grid gap-3 sm:grid-cols-2">
+          <MetricCard
+            label="租户数"
+            value={scope.tenantOptions.length}
+            isLoading={scope.tenantsLoading}
+            isError={scope.status === 'invalid' && scope.tenantOptions.length === 0}
+          />
+          <MetricCard
+            label="当前租户工作空间数"
+            value={scope.workspaceOptions.length}
+            isLoading={!scope.tenantId || scope.workspacesLoading}
+            isError={scope.status === 'invalid' && Boolean(scope.tenantId)}
+          />
+        </section>
       )}
-    </section>
-  );
-}
 
-function TenantOverview() {
-  const [workspaceId, setWorkspaceId] = useState('');
-
-  return (
-    <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">工作台</h1>
-        <p className="text-sm text-muted-foreground">
-          本租户工作空间的关键状态、待办与最近运行。
-        </p>
-      </header>
-
-      <div className="max-w-sm">
-        <WorkspacePicker value={workspaceId} onChange={setWorkspaceId} />
-      </div>
-
-      {workspaceId ? (
-        <WorkspaceDashboard workspaceId={workspaceId} />
+      {scope.status === 'invalid' && scope.error ? (
+        <PageError message={scope.error} />
+      ) : scope.workspaceId ? (
+        <WorkspaceDashboard workspaceId={scope.workspaceId} />
       ) : (
-        <PageEmpty title="尚未选择工作空间" description="选择工作空间后查看关键状态。" />
+        <PageEmpty
+          title="尚未选择工作空间"
+          description="在顶部选择租户与工作空间后查看关键状态。"
+        />
       )}
     </section>
   );
@@ -205,7 +170,7 @@ function MetricCard({
           {isLoading ? '…' : isError ? '—' : (value ?? 0)}
         </CardTitle>
       </CardHeader>
-      {isError && (
+      {isError && onRetry && (
         <CardContent>
           <div className="flex items-center justify-between gap-2">
             <span role="alert" className="text-xs text-destructive">
@@ -226,6 +191,7 @@ function RecentRuns({
 }: {
   runs: ReturnType<typeof useWorkspaceRuns>;
 }) {
+  const location = useLocation();
   return (
     <Card>
       <CardHeader>
@@ -248,7 +214,7 @@ function RecentRuns({
               <li key={run.id} className="flex items-center justify-between gap-3 py-2">
                 <Link
                   className="font-mono text-xs underline-offset-4 hover:underline"
-                  to={`/runs/${run.id}`}
+                  to={{ pathname: `/runs/${run.id}`, search: location.search }}
                 >
                   {run.id}
                 </Link>
@@ -270,6 +236,7 @@ function RecentRuns({
 }
 
 function QuickLinks() {
+  const location = useLocation();
   const links: Array<{ to: string; label: string }> = [
     { to: '/channels', label: '渠道' },
     { to: '/agents', label: 'Agent' },
@@ -287,7 +254,7 @@ function QuickLinks() {
         <div className="flex flex-wrap gap-2">
           {links.map((link) => (
             <Button key={link.to} variant="outline" size="sm" asChild>
-              <Link to={link.to}>{link.label}</Link>
+              <Link to={{ pathname: link.to, search: location.search }}>{link.label}</Link>
             </Button>
           ))}
         </div>

@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { CollaborationPage } from '@/features/collaboration/collaboration-page';
 
@@ -127,7 +128,9 @@ function renderCollaboration(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <CollaborationPage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -135,10 +138,6 @@ function renderCollaboration(session: SessionState) {
   );
 }
 
-async function selectWorkspace() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
-}
 
 describe('协作页面', () => {
   it('展示接管、离线留言、待审批与设置', async () => {
@@ -155,7 +154,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
 
     await waitFor(() => expect(screen.getByText('customer_request')).toBeDefined());
     expect(screen.getByText('请回电')).toBeDefined();
@@ -179,7 +177,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await userEvent.type(screen.getByLabelText('会话 ID', { exact: true }), 'c1');
     await userEvent.click(screen.getByRole('button', { name: '查询草稿' }));
 
@@ -209,7 +206,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await userEvent.type(screen.getByLabelText('会话 ID', { exact: true }), 'c1');
     await userEvent.click(screen.getByRole('button', { name: '查询草稿' }));
     await waitFor(() => expect(screen.getByLabelText('拒绝原因 d1')).toBeDefined());
@@ -230,7 +226,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
 
     await userEvent.clear(screen.getByLabelText('时区'));
@@ -258,7 +253,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
 
     await userEvent.clear(screen.getByLabelText('时区'));
@@ -288,7 +282,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('请回电')).toBeDefined());
 
     await userEvent.selectOptions(screen.getByLabelText('留言状态'), 'closed');
@@ -315,7 +308,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('e1')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('审批备注 e1'), '已核验');
@@ -342,7 +334,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('e1')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('审批备注 e1'), '风险过高');
@@ -364,7 +355,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
 
     await userEvent.click(screen.getAllByRole('button', { name: '添加时段' })[0]!);
@@ -398,7 +388,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
 
     await userEvent.click(screen.getAllByRole('button', { name: '添加时段' })[0]!);
@@ -423,7 +412,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('手动创建接管')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('接管会话 ID'), 'c1');
@@ -442,7 +430,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('手动创建接管')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('接管会话 ID'), 'c1');
@@ -465,7 +452,6 @@ describe('协作页面', () => {
     );
 
     renderCollaboration(reader);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('请回电')).toBeDefined());
 
     expect(screen.queryByRole('button', { name: '保存设置' })).toBeNull();

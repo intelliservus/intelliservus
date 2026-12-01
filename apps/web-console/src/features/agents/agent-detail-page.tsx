@@ -3,13 +3,14 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { FormField } from '@/components/form/form-field';
 import { applyServerFieldErrors } from '@/components/form/server-errors';
 import { Badge } from '@/components/ui/badge';
@@ -135,14 +136,12 @@ export function AgentDetailPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <Link className="text-sm text-muted-foreground hover:underline" to="/agents">
-          返回 Agent 列表
-        </Link>
-        <h1 className="text-xl font-semibold tracking-tight">
-          {agent.data?.name ?? 'Agent 详情'}
-        </h1>
-      </header>
+      <PageHeader
+        title={agent.data?.name ?? 'Agent 详情'}
+        backTo="/agents"
+        backLabel="返回 Agent 列表"
+        groupLabel="配置"
+      />
 
       {agent.isPending ? (
         <PageLoading message="正在加载 Agent…" />

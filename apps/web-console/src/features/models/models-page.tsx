@@ -5,6 +5,7 @@ import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -83,12 +84,7 @@ function ModelsContent() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">模型</h1>
-        <p className="text-sm text-muted-foreground">
-          管理平台级模型供应商与模型配置。
-        </p>
-      </header>
+      <PageHeader title="模型" description="管理平台级模型供应商与模型配置。" />
 
       {canManage && <ProviderForm />}
 

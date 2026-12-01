@@ -5,9 +5,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
+import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { FormField } from '@/components/form/form-field';
 import { applyServerFieldErrors } from '@/components/form/server-errors';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +29,6 @@ import {
   useCreateChannel,
   useUpdateChannel,
 } from '@/features/channels/channels-hooks';
-import { WorkspacePicker } from '@/features/workspaces/workspace-picker';
 
 const createSchema = z
   .object({
@@ -62,23 +63,21 @@ const editSchema = z.object({
 type EditChannelValues = z.infer<typeof editSchema>;
 
 export function ChannelsPage() {
-  const [workspaceId, setWorkspaceId] = useState('');
+  const scope = useScope();
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">渠道</h1>
-        <p className="text-sm text-muted-foreground">
-          管理 Chatwoot 映射与工作空间渠道。
-        </p>
-      </header>
+      <PageHeader title="渠道" description="管理 Chatwoot 映射与工作空间渠道。" />
 
-      <WorkspacePicker value={workspaceId} onChange={setWorkspaceId} />
-
-      {workspaceId ? (
-        <ChannelsPanel workspaceId={workspaceId} />
+      {scope.status === 'invalid' && scope.error ? (
+        <PageError message={scope.error} />
+      ) : scope.workspaceId ? (
+        <ChannelsPanel workspaceId={scope.workspaceId} />
       ) : (
-        <PageEmpty title="尚未选择工作空间" description="选择工作空间后管理渠道。" />
+        <PageEmpty
+          title="尚未选择工作空间"
+          description="在顶部选择工作空间后管理渠道。"
+        />
       )}
     </section>
   );

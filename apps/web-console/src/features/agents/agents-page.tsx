@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
+import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -17,26 +19,23 @@ import {
 } from '@/components/ui/card';
 import type { Agent } from '@/features/agents/agents-api';
 import { useAgents, useCreateAgent } from '@/features/agents/agents-hooks';
-import { WorkspacePicker } from '@/features/workspaces/workspace-picker';
 
 export function AgentsPage() {
-  const [workspaceId, setWorkspaceId] = useState('');
+  const scope = useScope();
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">Agent</h1>
-        <p className="text-sm text-muted-foreground">
-          管理 Agent 草稿、版本与发布。
-        </p>
-      </header>
+      <PageHeader title="Agent" description="管理 Agent 草稿、版本与发布。" />
 
-      <WorkspacePicker value={workspaceId} onChange={setWorkspaceId} />
-
-      {workspaceId ? (
-        <AgentsPanel workspaceId={workspaceId} />
+      {scope.status === 'invalid' && scope.error ? (
+        <PageError message={scope.error} />
+      ) : scope.workspaceId ? (
+        <AgentsPanel workspaceId={scope.workspaceId} />
       ) : (
-        <PageEmpty title="尚未选择工作空间" description="选择工作空间后管理 Agent。" />
+        <PageEmpty
+          title="尚未选择工作空间"
+          description="在顶部选择工作空间后管理 Agent。"
+        />
       )}
     </section>
   );
@@ -44,6 +43,7 @@ export function AgentsPage() {
 
 function AgentsPanel({ workspaceId }: { workspaceId: string }) {
   const api = useApi();
+  const location = useLocation();
   const session = useSession();
   const agents = useAgents(api, workspaceId);
   const createAgent = useCreateAgent(api, workspaceId);
@@ -59,7 +59,7 @@ function AgentsPanel({ workspaceId }: { workspaceId: string }) {
       cell: ({ row }) => (
         <Link
           className="font-medium underline-offset-4 hover:underline"
-          to={`/agents/${row.original.id}`}
+          to={{ pathname: `/agents/${row.original.id}`, search: location.search }}
         >
           {row.original.name}
         </Link>

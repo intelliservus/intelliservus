@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export function RunsPage() {
@@ -9,12 +10,10 @@ export function RunsPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">运行</h1>
-        <p className="text-sm text-muted-foreground">
-          按 Run ID 查看运行详情、全链路 Trace 或取消在途运行。
-        </p>
-      </header>
+      <PageHeader
+        title="运行"
+        description="按 Run ID 查看运行详情、全链路 Trace 或取消在途运行。"
+      />
 
       <Card>
         <CardHeader>

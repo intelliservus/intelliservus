@@ -7,6 +7,7 @@ import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -38,10 +39,7 @@ export function WorkspacesPage() {
   }
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">工作空间</h1>
-        <p className="text-sm text-muted-foreground">管理工作空间与成员范围。</p>
-      </header>
+      <PageHeader title="工作空间" description="管理工作空间与成员范围。" />
       <WorkspacesPanel
         tenantId={session.tenantId}
         canManage={session.permissions.includes('workspace:manage')}
@@ -60,12 +58,7 @@ function PlatformWorkspaces() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">工作空间</h1>
-        <p className="text-sm text-muted-foreground">
-          选择租户后管理工作空间与成员。
-        </p>
-      </header>
+      <PageHeader title="工作空间" description="选择租户后管理工作空间与成员。" />
 
       <div className="space-y-1.5">
         <label className="text-sm font-medium" htmlFor="tenant-select">

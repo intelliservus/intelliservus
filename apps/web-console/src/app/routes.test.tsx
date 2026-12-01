@@ -78,10 +78,39 @@ describe('空壳路由', () => {
     expect(screen.getByRole('heading', { level: 1, name: '页面不存在' })).toBeDefined();
   });
 
-  it('根路径重定向到工作台', () => {
+  it('平台管理员根路径重定向到租户', () => {
     renderAt('/');
 
-    expect(screen.getByRole('heading', { level: 1, name: '工作台' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: '租户' })).toBeDefined();
+  });
+});
+
+describe('角色默认落地与导航过滤', () => {
+  it('AI 运营根路径落地到 Agent', () => {
+    renderAt('/', {
+      status: 'authenticated',
+      user: { id: 'u3', displayName: 'AI 运营' },
+      scope: 'tenant',
+      tenantId: 't1',
+      permissions: ['overview:read', 'agent:read', 'agent:manage'],
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Agent' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Agent' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: '模型' })).toBeNull();
+  });
+
+  it('客服主管根路径落地到协作', () => {
+    renderAt('/', {
+      status: 'authenticated',
+      user: { id: 'u4', displayName: '客服主管' },
+      scope: 'tenant',
+      tenantId: 't1',
+      permissions: ['handoff:read', 'handoff:manage'],
+    });
+
+    expect(screen.getByRole('heading', { level: 1, name: '协作' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Agent' })).toBeNull();
   });
 });
 

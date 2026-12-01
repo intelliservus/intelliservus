@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { AgentDetailPage } from '@/features/agents/agent-detail-page';
 import { AgentsPage } from '@/features/agents/agents-page';
@@ -85,7 +86,9 @@ function renderList(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <AgentsPage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -112,10 +115,6 @@ function renderDetail(session: SessionState) {
   );
 }
 
-async function selectWorkspace() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
-}
 
 describe('Agent 列表', () => {
   it('展示列表并创建 Agent', async () => {
@@ -133,7 +132,6 @@ describe('Agent 列表', () => {
     );
 
     renderList(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('Agent A')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('Agent 名称'), 'Agent B');
@@ -153,7 +151,6 @@ describe('Agent 列表', () => {
     );
 
     renderList(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('Agent A')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('Agent 名称'), 'Agent A');
@@ -170,7 +167,6 @@ describe('Agent 列表', () => {
     );
 
     renderList(reader);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('Agent A')).toBeDefined());
 
     expect(screen.queryByRole('button', { name: '创建 Agent' })).toBeNull();

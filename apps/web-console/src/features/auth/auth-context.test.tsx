@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import type { ApiClient } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -113,11 +114,13 @@ describe('AuthProvider', () => {
     });
 
     render(
-      <AuthProvider client={client}>
-        <MemoryRouter initialEntries={['/overview']}>
-          <AppRoutes />
-        </MemoryRouter>
-      </AuthProvider>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AuthProvider client={client}>
+          <MemoryRouter initialEntries={['/overview']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
     );
 
     await waitFor(() => {

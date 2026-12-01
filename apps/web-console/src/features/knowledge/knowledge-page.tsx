@@ -2,10 +2,12 @@ import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
+import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,26 +32,23 @@ import {
   useKnowledgeDocuments,
   usePublishKnowledgeBase,
 } from '@/features/knowledge/knowledge-hooks';
-import { WorkspacePicker } from '@/features/workspaces/workspace-picker';
 
 export function KnowledgePage() {
-  const [workspaceId, setWorkspaceId] = useState('');
+  const scope = useScope();
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">知识库</h1>
-        <p className="text-sm text-muted-foreground">
-          摄取文档、查看版本并发布知识库快照。
-        </p>
-      </header>
+      <PageHeader title="知识库" description="摄取文档、查看版本并发布知识库快照。" />
 
-      <WorkspacePicker value={workspaceId} onChange={setWorkspaceId} />
-
-      {workspaceId ? (
-        <KnowledgePanel workspaceId={workspaceId} />
+      {scope.status === 'invalid' && scope.error ? (
+        <PageError message={scope.error} />
+      ) : scope.workspaceId ? (
+        <KnowledgePanel workspaceId={scope.workspaceId} />
       ) : (
-        <PageEmpty title="尚未选择工作空间" description="选择工作空间后管理知识库。" />
+        <PageEmpty
+          title="尚未选择工作空间"
+          description="在顶部选择工作空间后管理知识库。"
+        />
       )}
     </section>
   );

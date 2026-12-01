@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { ToolsPage } from '@/features/tools/tools-page';
 
@@ -70,7 +71,9 @@ function renderTools(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <ToolsPage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -79,8 +82,6 @@ function renderTools(session: SessionState) {
 }
 
 async function selectWorkspaceAndOpenTool() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
   await waitFor(() => expect(screen.getByText('订单查询')).toBeDefined());
   await userEvent.click(screen.getByRole('button', { name: '打开' }));
 }
@@ -101,8 +102,6 @@ describe('工具页面', () => {
     );
 
     renderTools(manager);
-    await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-    await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
     await waitFor(() => expect(screen.getByText('订单查询')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('工具名称'), '退款查询');
@@ -122,8 +121,6 @@ describe('工具页面', () => {
     );
 
     renderTools(manager);
-    await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-    await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
     await waitFor(() => expect(screen.getByText('订单查询')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('工具名称'), '订单查询');

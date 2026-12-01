@@ -11,10 +11,14 @@ export const tenantKeys = {
   detail: (id: string) => ['tenants', id] as const,
 };
 
-export function useTenants(client: ApiClient) {
+export function useTenants(
+  client: ApiClient,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: tenantKeys.all,
     queryFn: () => createTenantsApi(client).list(),
+    enabled: options?.enabled ?? true,
   });
 }
 

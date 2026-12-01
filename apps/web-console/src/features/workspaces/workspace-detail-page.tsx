@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,12 +26,12 @@ export function WorkspaceDetailPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <Link className="text-sm text-muted-foreground hover:underline" to="/workspaces">
-          返回工作空间列表
-        </Link>
-        <h1 className="text-xl font-semibold tracking-tight">工作空间详情</h1>
-      </header>
+      <PageHeader
+        title="工作空间详情"
+        backTo="/workspaces"
+        backLabel="返回工作空间列表"
+        groupLabel="平台"
+      />
 
       {workspace.isPending ? (
         <PageLoading message="正在加载工作空间…" />

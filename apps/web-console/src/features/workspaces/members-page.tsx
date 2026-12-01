@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import type { Member, MemberRole } from '@/features/members/members-api';
 import {
@@ -91,16 +92,13 @@ export function MembersPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <Link
-          className="text-sm text-muted-foreground hover:underline"
-          to={`/workspaces/${workspaceId}`}
-        >
-          返回工作空间
-        </Link>
-        <h1 className="text-xl font-semibold tracking-tight">成员</h1>
-        <p className="text-sm text-muted-foreground">查看成员、调整角色或移除成员。</p>
-      </header>
+      <PageHeader
+        title="成员"
+        description="查看成员、调整角色或移除成员。"
+        backTo={`/workspaces/${workspaceId}`}
+        backLabel="返回工作空间"
+        groupLabel="平台"
+      />
 
       {actionError && <PageError message={actionError} />}
 

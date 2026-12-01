@@ -6,6 +6,7 @@ import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { DataTable } from '@/components/data-table/data-table';
 import { Badge } from '@/components/ui/badge';
@@ -76,10 +77,7 @@ export function TenantsPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">租户</h1>
-        <p className="text-sm text-muted-foreground">管理平台租户及其工作空间范围。</p>
-      </header>
+      <PageHeader title="租户" description="管理平台租户及其工作空间范围。" />
 
       {isPlatform && canManage && (
         <Card>

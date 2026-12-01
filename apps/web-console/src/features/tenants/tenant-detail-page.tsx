@@ -1,7 +1,8 @@
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import {
   Card,
@@ -21,12 +22,12 @@ export function TenantDetailPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <Link className="text-sm text-muted-foreground hover:underline" to="/tenants">
-          返回租户列表
-        </Link>
-        <h1 className="text-xl font-semibold tracking-tight">租户详情</h1>
-      </header>
+      <PageHeader
+        title="租户详情"
+        backTo="/tenants"
+        backLabel="返回租户列表"
+        groupLabel="平台"
+      />
 
       {tenant.isPending ? (
         <PageLoading message="正在加载租户…" />

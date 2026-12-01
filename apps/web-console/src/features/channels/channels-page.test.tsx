@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { ChannelsPage } from '@/features/channels/channels-page';
 
@@ -62,7 +63,9 @@ function renderChannels(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <ChannelsPage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -70,10 +73,6 @@ function renderChannels(session: SessionState) {
   );
 }
 
-async function selectWorkspace() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
-}
 
 const channel = {
   id: 'c1',
@@ -105,7 +104,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
 
     await waitFor(() => expect(screen.getByText('售后渠道')).toBeDefined());
     expect(screen.getAllByText(/Chatwoot 映射/).length).toBeGreaterThan(0);
@@ -123,7 +121,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
 
     await waitFor(() => expect(screen.getByText('尚未开通 Chatwoot Account 映射。')).toBeDefined());
     expect(screen.getByText('暂无渠道')).toBeDefined();
@@ -137,7 +134,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
 
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByRole('button', { name: '重试' })).toBeDefined();
@@ -176,7 +172,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('售后渠道')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('Account ID'), '2');
@@ -201,7 +196,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('暂无渠道')).toBeDefined());
 
     await userEvent.selectOptions(screen.getByLabelText('方式'), 'provision');
@@ -236,7 +230,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('售后渠道')).toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '编辑' }));
@@ -265,7 +258,6 @@ describe('渠道页面', () => {
     );
 
     renderChannels(reader);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('售后渠道')).toBeDefined());
 
     expect(screen.queryByRole('button', { name: '添加渠道' })).toBeNull();

@@ -1,9 +1,10 @@
 import { type ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AppLayout } from '@/app/layout';
-import { appModules } from '@/app/modules';
+import { appModules, resolveHomePath } from '@/app/modules';
 import { ModulePlaceholder } from '@/app/placeholder';
 import { RequirePermission } from '@/app/require-permission';
+import { useSession } from '@/app/session';
 import { LoginPage } from '@/features/auth/login-page';
 import { AgentDetailPage } from '@/features/agents/agent-detail-page';
 import { AgentsPage } from '@/features/agents/agents-page';
@@ -38,12 +39,29 @@ const modulePages: Record<string, ReactNode> = {
   audit: <AuditPage />,
 };
 
+function HomeRedirect() {
+  const session = useSession();
+  const location = useLocation();
+  if (session.status === 'loading') {
+    return <p className="text-sm text-muted-foreground">正在加载当前账号信息…</p>;
+  }
+  if (session.status === 'anonymous') {
+    return <Navigate to="/login" replace />;
+  }
+  return (
+    <Navigate
+      to={{ pathname: resolveHomePath(session), search: location.search }}
+      replace
+    />
+  );
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<AppLayout />}>
-        <Route index element={<Navigate to="/overview" replace />} />
+        <Route index element={<HomeRedirect />} />
         {appModules.map((module) => (
           <Route
             key={module.path}

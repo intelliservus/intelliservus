@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { KnowledgePage } from '@/features/knowledge/knowledge-page';
 
@@ -65,7 +66,9 @@ function renderKnowledge(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <KnowledgePage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -73,10 +76,6 @@ function renderKnowledge(session: SessionState) {
   );
 }
 
-async function selectWorkspace() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
-}
 
 describe('知识库页面', () => {
   it('展示知识库并创建', async () => {
@@ -94,7 +93,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('知识库名称'), '新手册');
@@ -114,7 +112,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('知识库名称'), '产品手册');
@@ -153,7 +150,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
     await userEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => expect(screen.getByText('guide.md')).toBeDefined());
@@ -195,7 +191,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
     await userEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => expect(screen.getByText('guide.md')).toBeDefined());
@@ -231,7 +226,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
     await userEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => expect(screen.getByText('guide.md')).toBeDefined());
@@ -255,7 +249,6 @@ describe('知识库页面', () => {
     );
 
     renderKnowledge(reader);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('产品手册')).toBeDefined());
     await userEvent.click(screen.getByRole('button', { name: '打开' }));
     await waitFor(() => expect(screen.getByText('guide.md')).toBeDefined());

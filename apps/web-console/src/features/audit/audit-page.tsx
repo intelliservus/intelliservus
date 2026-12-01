@@ -5,6 +5,7 @@ import { useApi } from '@/api/api-context';
 import { DataTable } from '@/components/data-table/data-table';
 import { useCursorPagination } from '@/components/data-table/use-cursor-pagination';
 import { PageError } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,12 +33,10 @@ export function AuditPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight">审计</h1>
-        <p className="text-sm text-muted-foreground">
-          查询管理操作与安全拒绝记录。时间范围为 UTC。
-        </p>
-      </header>
+      <PageHeader
+        title="审计"
+        description="查询管理操作与安全拒绝记录。时间范围为 UTC。"
+      />
 
       <Card>
         <CardHeader>

@@ -96,6 +96,7 @@ test('登录后在工作台查看关键状态与最近运行', async ({ page }) 
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
 
+  await page.getByRole('link', { name: '工作台', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '工作台' })).toBeVisible();
   await expect(page.getByTestId('metric-租户数')).toHaveText('1');
   await expect(page.getByLabel('工作空间')).toBeDisabled();
@@ -114,7 +115,7 @@ test('登录后在工作台查看关键状态与最近运行', async ({ page }) 
 
   await expect(page.getByRole('link', { name: 'run-1' })).toHaveAttribute(
     'href',
-    '/runs/run-1',
+    '/runs/run-1?tenant=t1&workspace=w1',
   );
   await expect(page.getByText('运营指标（解决率、用量、成本）将在 M6 交付，当前暂未启用。')).toBeVisible();
 });

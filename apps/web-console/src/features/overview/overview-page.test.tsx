@@ -8,7 +8,9 @@ import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
 import { SessionProvider, type SessionState } from '@/app/session';
+import type { ScopeState } from '@/app/scope';
 import { OverviewPage } from '@/features/overview/overview-page';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 
 const server = setupServer();
 
@@ -31,6 +33,14 @@ const tenantAdmin: SessionState = {
   tenantId: 't1',
   permissions: ['overview:read'],
 };
+
+const platformScope: ScopeState = createScope({
+  isPlatform: true,
+  tenantId: 't1',
+  tenantName: '租户 A',
+  workspaceId: 'w1',
+  workspaceName: '空间 A',
+});
 
 function ok(data: unknown) {
   return HttpResponse.json({ data, meta: { request_id: 'r' } });
@@ -75,13 +85,13 @@ function dashboardHandlers({ channels = true }: { channels?: boolean } = {}) {
           { id: 'run-1', state: 'succeeded', createdAt: '2026-12-01T09:00:00Z' },
           { id: 'run-2', state: 'running', createdAt: '2026-12-01T08:00:00Z' },
         ],
-        nextCursor: null,
+        next_cursor: null,
       }),
     ),
   ];
 }
 
-function renderOverview(session: SessionState) {
+function renderOverview(session: SessionState, scope: ScopeState = createScope()) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -90,10 +100,12 @@ function renderOverview(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter initialEntries={['/overview']}>
-            <Routes>
-              <Route path="/overview" element={<OverviewPage />} />
-              <Route path="/channels" element={<div>渠道页面</div>} />
-            </Routes>
+            <ScopeTestProvider value={scope}>
+              <Routes>
+                <Route path="/overview" element={<OverviewPage />} />
+                <Route path="/channels" element={<div>渠道页面</div>} />
+              </Routes>
+            </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -102,37 +114,13 @@ function renderOverview(session: SessionState) {
 }
 
 describe('工作台页面', () => {
-  it('平台管理员选择租户与工作空间后展示数量与最近运行', async () => {
-    server.use(
-      http.get('*/api/v1/tenants', () =>
-        ok([{ id: 't1', name: '租户 A', status: 'active' }]),
-      ),
-      http.get('*/api/v1/workspaces', () =>
-        ok([{ id: 'w1', tenantId: 't1', name: '空间 A', status: 'active' }]),
-      ),
-      ...dashboardHandlers(),
-    );
+  it('平台管理员看到租户/工作空间数量、资源与最近运行', async () => {
+    server.use(...dashboardHandlers());
 
-    renderOverview(platformAdmin);
+    renderOverview(platformAdmin, platformScope);
 
-    await waitFor(() =>
-      expect(screen.getByTestId('metric-租户数').textContent).toBe('1'),
-    );
-    expect(
-      (screen.getByLabelText('工作空间') as HTMLSelectElement).disabled,
-    ).toBe(true);
-
-    await userEvent.selectOptions(screen.getByLabelText('租户'), 't1');
-    await waitFor(() =>
-      expect(
-        (screen.getByLabelText('工作空间') as HTMLSelectElement).disabled,
-      ).toBe(false),
-    );
-    await waitFor(() =>
-      expect(screen.getByTestId('metric-当前租户工作空间数').textContent).toBe('1'),
-    );
-
-    await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
+    expect(screen.getByTestId('metric-租户数').textContent).toBe('1');
+    expect(screen.getByTestId('metric-当前租户工作空间数').textContent).toBe('1');
 
     await waitFor(() =>
       expect(screen.getByTestId('metric-渠道').textContent).toBe('2'),
@@ -152,33 +140,27 @@ describe('工作台页面', () => {
     expect(screen.getByText('渠道页面')).toBeDefined();
   });
 
-  it('租户管理员只看到自己租户的工作空间入口', async () => {
-    server.use(
-      http.get('*/api/v1/workspaces', () =>
-        ok([{ id: 'w1', tenantId: 't1', name: '空间 A', status: 'active' }]),
-      ),
-      ...dashboardHandlers(),
-    );
+  it('租户管理员使用全局范围查看工作空间概览', async () => {
+    server.use(...dashboardHandlers());
 
     renderOverview(tenantAdmin);
-
-    expect(screen.queryByLabelText('租户')).toBeNull();
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: '空间 A' })).toBeDefined(),
-    );
-    await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
 
     await waitFor(() =>
       expect(screen.getByTestId('metric-渠道').textContent).toBe('2'),
     );
+    expect(screen.queryByTestId('metric-租户数')).toBeNull();
+  });
+
+  it('未选择工作空间时展示选择提示且不查询业务数据', () => {
+    renderOverview(tenantAdmin, createScope({ workspaceId: null, workspaceName: null }));
+
+    expect(screen.getByText('尚未选择工作空间')).toBeDefined();
+    expect(screen.queryByTestId('metric-渠道')).toBeNull();
   });
 
   it('指标加载失败时展示重试入口', async () => {
     let attempts = 0;
     server.use(
-      http.get('*/api/v1/workspaces', () =>
-        ok([{ id: 'w1', tenantId: 't1', name: '空间 A', status: 'active' }]),
-      ),
       http.get('*/api/v1/workspaces/w1/channels', () => {
         attempts += 1;
         return HttpResponse.json(
@@ -198,10 +180,6 @@ describe('工作台页面', () => {
     );
 
     renderOverview(tenantAdmin);
-    await waitFor(() =>
-      expect(screen.getByRole('option', { name: '空间 A' })).toBeDefined(),
-    );
-    await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
 
     await waitFor(() =>
       expect(screen.getByTestId('metric-渠道').textContent).toBe('—'),

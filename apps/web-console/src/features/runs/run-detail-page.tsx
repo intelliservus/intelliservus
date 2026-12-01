@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,12 +33,12 @@ export function RunDetailPage() {
 
   return (
     <section className="space-y-4">
-      <header className="space-y-1">
-        <Link className="text-sm text-muted-foreground hover:underline" to="/runs">
-          返回运行查询
-        </Link>
-        <h1 className="text-xl font-semibold tracking-tight">运行详情</h1>
-      </header>
+      <PageHeader
+        title="运行详情"
+        backTo="/runs"
+        backLabel="返回运行列表"
+        groupLabel="运营"
+      />
 
       {run.isPending ? (
         <PageLoading message="正在加载 Run…" />

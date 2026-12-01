@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { IdentityPage } from '@/features/identity/identity-page';
 
@@ -82,7 +83,9 @@ function renderIdentity(session: SessionState) {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
             <IdentityPage />
+          </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -90,10 +93,6 @@ function renderIdentity(session: SessionState) {
   );
 }
 
-async function selectWorkspace() {
-  await waitFor(() => expect(screen.getByText('空间 A')).toBeDefined());
-  await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w1');
-}
 
 describe('身份页面', () => {
   it('展示身份配置与身份链接', async () => {
@@ -107,7 +106,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
 
     await waitFor(() => expect(screen.getByDisplayValue('https://idp.example.com')).toBeDefined());
     expect(screen.getByText('未配置')).toBeDefined();
@@ -132,7 +130,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('https://idp.example.com')).toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '添加 issuer' }));
@@ -172,7 +169,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('https://idp.example.com')).toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '删除' }));
@@ -196,7 +192,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByDisplayValue('https://idp.example.com')).toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '保存配置' }));
@@ -221,7 +216,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByLabelText('Widget 密钥 ch1')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('Widget 密钥 ch1'), 'super-secret');
@@ -248,7 +242,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByLabelText('Widget 密钥 ch1')).toBeDefined());
 
     await userEvent.type(screen.getByLabelText('Widget 密钥 ch1'), 'secret');
@@ -273,7 +266,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('c1')).toBeDefined());
 
     await userEvent.click(screen.getByRole('button', { name: '吊销' }));
@@ -295,7 +287,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(manager);
-    await selectWorkspace();
 
     await waitFor(() => expect(screen.getByText('暂无身份链接')).toBeDefined());
   });
@@ -311,7 +302,6 @@ describe('身份页面', () => {
     );
 
     renderIdentity(reader);
-    await selectWorkspace();
     await waitFor(() => expect(screen.getByText('c1')).toBeDefined());
 
     expect(screen.queryByRole('button', { name: '保存配置' })).toBeNull();
