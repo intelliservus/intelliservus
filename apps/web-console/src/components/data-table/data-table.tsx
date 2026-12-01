@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   flexRender,
   getCoreRowModel,
@@ -28,6 +29,8 @@ type DataTableProps<TData> = {
   isLoading?: boolean;
   errorMessage?: string | null;
   emptyMessage?: string;
+  emptyAction?: ReactNode;
+  onRetry?: () => void;
   pagination?: DataTablePagination;
 };
 
@@ -37,6 +40,8 @@ export function DataTable<TData>({
   isLoading = false,
   errorMessage = null,
   emptyMessage = '暂无数据',
+  emptyAction,
+  onRetry,
   pagination,
 }: DataTableProps<TData>) {
   const table = useReactTable({
@@ -49,7 +54,10 @@ export function DataTable<TData>({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border">
+      <div
+        className="max-h-[calc(100vh-16rem)] overflow-auto rounded-lg border"
+        aria-busy={isLoading}
+      >
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -66,23 +74,35 @@ export function DataTable<TData>({
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={columnCount}>
-                  <Skeleton className="h-6 w-full" />
-                </TableCell>
-              </TableRow>
+              Array.from({ length: 3 }).map((_, index) => (
+                <TableRow key={`skeleton-${index}`}>
+                  <TableCell colSpan={columnCount}>
+                    <Skeleton className="h-5 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
             ) : errorMessage ? (
               <TableRow>
                 <TableCell colSpan={columnCount}>
-                  <p role="alert" className="text-sm text-destructive">
-                    {errorMessage}
-                  </p>
+                  <div className="flex items-center justify-between gap-3">
+                    <p role="alert" className="text-sm text-destructive">
+                      {errorMessage}
+                    </p>
+                    {onRetry && (
+                      <Button variant="outline" size="sm" onClick={onRetry}>
+                        重试
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             ) : table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={columnCount} className="text-center text-sm text-muted-foreground">
-                  {emptyMessage}
+                <TableCell colSpan={columnCount} className="py-8 text-center text-sm text-muted-foreground">
+                  <div className="flex flex-col items-center gap-2">
+                    <span>{emptyMessage}</span>
+                    {emptyAction}
+                  </div>
                 </TableCell>
               </TableRow>
             ) : (

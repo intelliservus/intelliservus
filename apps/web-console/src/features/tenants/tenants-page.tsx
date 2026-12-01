@@ -9,7 +9,7 @@ import { PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { DataTable } from '@/components/data-table/data-table';
-import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -51,11 +51,7 @@ export function TenantsPage() {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'active' ? 'secondary' : 'outline'}>
-          {getValue() === 'active' ? '启用' : '停用'}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'actions',

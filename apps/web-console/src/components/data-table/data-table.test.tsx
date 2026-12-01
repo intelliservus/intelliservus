@@ -22,10 +22,37 @@ describe('DataTable', () => {
     expect(screen.getByText('还没有 Agent')).toBeDefined();
   });
 
-  it('请求失败渲染错误态', () => {
-    render(<DataTable columns={columns} data={[]} errorMessage="加载失败" />);
+  it('请求失败渲染错误态并可重试', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    const { container } = render(
+      <DataTable columns={columns} data={[]} errorMessage="加载失败" onRetry={onRetry} />,
+    );
 
     expect(screen.getByRole('alert').textContent).toContain('加载失败');
+    await user.click(screen.getByRole('button', { name: '重试' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[aria-busy]')?.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('加载时标记忙状态并渲染骨架行', () => {
+    const { container } = render(<DataTable columns={columns} data={[]} isLoading />);
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBe(3);
+  });
+
+  it('空态可附带操作', () => {
+    render(
+      <DataTable
+        columns={columns}
+        data={[]}
+        emptyMessage="还没有 Agent"
+        emptyAction={<button type="button">创建 Agent</button>}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '创建 Agent' })).toBeDefined();
   });
 
   it('分页按钮按可用性禁用并触发回调', async () => {

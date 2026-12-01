@@ -7,6 +7,7 @@ import { useSession } from '@/app/session';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge, RiskBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import type { ReplyDraft, ToolApproval } from '@/features/collaboration/collaboration-api';
@@ -149,7 +150,7 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Card>
           <CardContent className="p-2">
             {loading[tab] ? (
@@ -411,7 +412,7 @@ function HandoffDetail({
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">状态</dt>
-          <dd>{handoff.status}</dd>
+          <dd><ResourceStatusBadge status={handoff.status} /></dd>
         </div>
         <div>
           <dt className="text-muted-foreground">尝试次数</dt>
@@ -535,8 +536,9 @@ function ApprovalDetail({
     <div className="space-y-4">
       <header className="space-y-1">
         <h2 className="text-base font-semibold">工具审批</h2>
-        <p className="text-sm text-muted-foreground">
-          执行 {approval.executionId} · 风险 {approval.riskLevel}
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          执行 {approval.executionId}
+          <RiskBadge level={approval.riskLevel} />
         </p>
         <p className="text-xs text-muted-foreground">
           请求于 {formatWhen(approval.requestedAt)}

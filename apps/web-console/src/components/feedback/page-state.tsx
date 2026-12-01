@@ -6,7 +6,7 @@ export function PageLoading({ message = '正在加载…' }: { message?: string 
     <div
       role="status"
       aria-live="polite"
-      className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground"
+      className="rounded-lg border bg-card p-10 text-center text-sm text-muted-foreground"
     >
       {message}
     </div>
@@ -23,7 +23,7 @@ export function PageEmpty({
   action?: ReactNode;
 }) {
   return (
-    <div className="space-y-3 rounded-lg border border-dashed p-10 text-center">
+    <div className="space-y-3 rounded-lg border bg-card p-10 text-center">
       <p className="text-sm font-medium">{title}</p>
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {action}
@@ -39,7 +39,7 @@ export function PageError({
   onRetry?: () => void;
 }) {
   return (
-    <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 p-6 text-sm">
+    <div role="alert" className="space-y-3 rounded-lg border border-destructive/40 bg-card p-6 text-sm">
       <p className="text-destructive">{message}</p>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>

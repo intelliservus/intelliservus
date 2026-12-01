@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
-import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -75,11 +75,7 @@ function ToolsPanel({ workspaceId }: { workspaceId: string }) {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'active' ? 'secondary' : 'outline'}>
-          {getValue() === 'active' ? '启用' : String(getValue())}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'description',
@@ -435,7 +431,7 @@ function CredentialsPanel({ toolId, canManage }: { toolId: string; canManage: bo
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'host',

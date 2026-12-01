@@ -6,7 +6,7 @@ import { useSession } from '@/app/session';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { RunStateBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { AgentRunTrace } from '@/features/runs/runs-api';
@@ -17,15 +17,6 @@ import {
 } from '@/features/runs/runs-hooks';
 
 const CANCELLABLE = new Set(['queued', 'running']);
-
-const STATE_LABELS: Record<string, string> = {
-  queued: '排队',
-  running: '运行中',
-  succeeded: '成功',
-  failed: '失败',
-  cancelled: '已取消',
-  superseded: '被替代',
-};
 
 function durationOf(startedAt?: string | null, finishedAt?: string | null): string {
   if (!startedAt || !finishedAt) {
@@ -71,9 +62,7 @@ export function RunDetailPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle className="font-mono text-sm">{run.data.id}</CardTitle>
                 <div className="flex items-center gap-2">
-                  <Badge variant={run.data.state === 'failed' ? 'destructive' : 'outline'}>
-                    {STATE_LABELS[run.data.state] ?? run.data.state}
-                  </Badge>
+                  <RunStateBadge state={run.data.state} />
                   {canCancel && CANCELLABLE.has(run.data.state) && (
                     <Button
                       variant="destructive"

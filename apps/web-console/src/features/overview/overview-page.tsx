@@ -5,7 +5,7 @@ import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { RunStateBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -281,7 +281,7 @@ function RecentRuns({
                 </Link>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <span>{agentName(run.agentId)}</span>
-                  <Badge variant="outline">{run.state}</Badge>
+                  <RunStateBadge state={run.state} />
                   <span>
                     {run.createdAt
                       ? new Date(run.createdAt).toLocaleString()

@@ -8,7 +8,7 @@ import { DataTable } from '@/components/data-table/data-table';
 import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge, RiskBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -106,7 +106,7 @@ function HandoffsSection({ workspaceId }: { workspaceId: string }) {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'requestedBy',
@@ -305,7 +305,7 @@ function DraftCard({
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-xs">{draft.agentRunId}</span>
-        <Badge variant="outline">{draft.state}</Badge>
+        <ResourceStatusBadge status={draft.state} />
       </div>
       <Textarea
         aria-label={`草稿内容 ${draft.id}`}
@@ -763,7 +763,7 @@ function OfflineSection({
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       accessorKey: 'createdAt',
@@ -874,12 +874,12 @@ function ApprovalsSection({
     {
       accessorKey: 'riskLevel',
       header: '风险',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <RiskBadge level={String(getValue())} />,
     },
     {
       accessorKey: 'state',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       accessorKey: 'expiresAt',

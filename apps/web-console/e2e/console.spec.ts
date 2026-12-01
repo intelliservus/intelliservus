@@ -96,6 +96,10 @@ test('登录后从页面验证租户、工作空间与成员角色', async ({ pa
   await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 租户
+  await page.getByRole('button', { name: '收起导航' }).click();
+  await expect(page.getByRole('button', { name: '展开导航' })).toBeVisible();
+  await page.getByRole('button', { name: '展开导航' }).click();
+
   await page.getByRole('link', { name: '租户', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '租户' })).toBeVisible();
   await expect(page.getByRole('link', { name: '租户 A' })).toBeVisible();

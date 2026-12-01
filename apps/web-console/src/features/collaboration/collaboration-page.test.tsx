@@ -186,7 +186,7 @@ describe('协作页面', () => {
     await userEvent.click(screen.getByRole('button', { name: '确认发送' }));
 
     await waitFor(() => expect(confirmedContent).toBe('修改后的回复'));
-    await waitFor(() => expect(screen.getByText('sent')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('已发送')).toBeDefined());
   });
 
   it('填写原因拒绝草稿', async () => {

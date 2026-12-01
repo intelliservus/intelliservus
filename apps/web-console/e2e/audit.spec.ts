@@ -99,7 +99,7 @@ test('登录后查询、过滤并翻页审计日志', async ({ page }) => {
   await page.getByRole('link', { name: '审计', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '审计' })).toBeVisible();
   await expect(page.getByText('tenant.update')).toBeVisible();
-  await expect(page.getByRole('table').getByText('deny')).toBeVisible();
+  await expect(page.getByRole('table').getByText('拒绝')).toBeVisible();
 
   await page.getByRole('button', { name: '下一页' }).click();
   await expect(page.getByText('user.login')).toBeVisible();

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ScopeProvider } from '@/app/scope';
 import { ScopeSwitcher } from '@/app/scope-switcher';
@@ -19,6 +20,7 @@ function AppShell() {
   const session = useSession();
   const auth = useOptionalAuth();
   const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
   const permissions =
     session.status === 'authenticated' ? session.permissions : [];
 
@@ -33,28 +35,46 @@ function AppShell() {
 
   return (
     <div className="flex min-h-svh bg-background">
-      <aside className="flex w-60 shrink-0 flex-col border-r bg-muted/30">
-        <div className="flex h-14 items-center border-b px-6 text-sm font-semibold">
-          AI 客服控制台
+      <aside
+        className={`flex shrink-0 flex-col border-r bg-muted/30 transition-[width] ${
+          collapsed ? 'w-16' : 'w-60'
+        }`}
+      >
+        <div className="flex h-14 items-center justify-between border-b px-3 text-sm font-semibold">
+          {!collapsed && <span className="px-2">AI 客服控制台</span>}
+          <button
+            type="button"
+            aria-label={collapsed ? '展开导航' : '收起导航'}
+            className="rounded-md px-2 py-1 text-muted-foreground hover:bg-accent"
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            {collapsed ? '»' : '«'}
+          </button>
         </div>
         <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label="主导航">
           {groups.map((group) => (
             <section key={group.id} className="space-y-1">
-              <p className="px-3 text-xs font-medium text-muted-foreground">{group.label}</p>
+              {!collapsed && (
+                <p className="px-3 text-xs font-medium text-muted-foreground">
+                  {group.label}
+                </p>
+              )}
               {group.items.map((item) => (
                 <NavLink
                   key={item.path}
                   to={{ pathname: `/${item.path}`, search: location.search }}
+                  title={item.title}
                   className={({ isActive }) =>
                     cn(
-                      'block rounded-md px-3 py-2 text-sm transition-colors',
+                      'block truncate rounded-md py-2 text-sm transition-colors',
+                      collapsed ? 'px-2 text-center' : 'px-3',
                       isActive
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                     )
                   }
                 >
-                  {item.title}
+                  {collapsed ? item.title.slice(0, 1) : item.title}
                 </NavLink>
               ))}
             </section>

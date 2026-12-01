@@ -6,7 +6,7 @@ import { DataTable } from '@/components/data-table/data-table';
 import { useCursorPagination } from '@/components/data-table/use-cursor-pagination';
 import { PageError } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { DecisionBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -179,11 +179,7 @@ function AuditTable({ filters }: { filters: AuditFilters }) {
     {
       accessorKey: 'decision',
       header: '决定',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'deny' ? 'destructive' : 'secondary'}>
-          {String(getValue())}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <DecisionBadge decision={String(getValue())} />,
     },
     {
       id: 'details',

@@ -9,7 +9,7 @@ import { ConfirmDialog } from '@/components/feedback/confirm-dialog';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
-import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -69,11 +69,7 @@ function KnowledgePanel({ workspaceId }: { workspaceId: string }) {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'active' ? 'secondary' : 'outline'}>
-          {getValue() === 'active' ? '启用' : '已归档'}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'actions',
@@ -167,7 +163,7 @@ function DocumentsPanel({
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'latest',
@@ -359,7 +355,7 @@ function DocumentVersions({ documentId }: { documentId: string }) {
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
         >
           <span>版本 {version.versionNo}</span>
-          <Badge variant="outline">{version.status}</Badge>
+          <ResourceStatusBadge status={version.status} />
           <span className="text-muted-foreground">{version.checksum}</span>
         </div>
       ))}

@@ -178,6 +178,6 @@ test('登录后从页面创建模型配置并查询/取消 Run', async ({ page }
 
   await page.getByRole('button', { name: '取消运行' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '取消运行' }).click();
-  await expect(page.getByText('cancelled').first()).toBeVisible();
+  await expect(page.getByText('已取消').first()).toBeVisible();
   await expect(page.getByRole('button', { name: '取消运行' })).toHaveCount(0);
 });

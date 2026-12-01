@@ -6,7 +6,7 @@ import { useSession } from '@/app/session';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -55,7 +55,7 @@ function ModelsContent() {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
   ];
 
@@ -78,7 +78,7 @@ function ModelsContent() {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => <Badge variant="outline">{String(getValue())}</Badge>,
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
   ];
 

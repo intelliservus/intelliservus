@@ -157,7 +157,7 @@ test('登录后确认 A1 草稿并批准工具执行', async ({ page }) => {
   await expect(page.getByLabel('草稿内容 d1')).toBeVisible();
   await page.getByLabel('草稿内容 d1').fill('修改后的回复');
   await page.getByRole('button', { name: '确认发送' }).click();
-  await expect(page.getByText('sent')).toBeVisible();
+  await expect(page.getByText('已发送')).toBeVisible();
 
   // 工具审批
   await expect(page.getByText('e1')).toBeVisible();

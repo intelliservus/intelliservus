@@ -10,6 +10,7 @@ import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-st
 import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Badge } from '@/components/ui/badge';
+import { ResourceStatusBadge } from '@/components/status-badge';
 import {
   Card,
   CardContent,
@@ -68,11 +69,7 @@ function AgentsPanel({ workspaceId }: { workspaceId: string }) {
     {
       accessorKey: 'status',
       header: '状态',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'active' ? 'secondary' : 'outline'}>
-          {getValue() === 'active' ? '启用' : '已归档'}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <ResourceStatusBadge status={String(getValue())} />,
     },
     {
       id: 'version',

@@ -7,7 +7,7 @@ import { useScope } from '@/app/scope';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageEmpty, PageError } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
+import { RunStateBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -29,15 +29,6 @@ const RUN_STATES = [
   { value: 'cancelled', label: '已取消' },
   { value: 'superseded', label: '被替代' },
 ] as const;
-
-const STATE_LABELS: Record<string, string> = {
-  queued: '排队',
-  running: '运行中',
-  succeeded: '成功',
-  failed: '失败',
-  cancelled: '已取消',
-  superseded: '被替代',
-};
 
 function formatWhen(value?: string | null): string {
   return value ? new Date(value).toLocaleString() : '—';
@@ -134,11 +125,7 @@ function RunsTable({
     {
       accessorKey: 'state',
       header: '状态',
-      cell: ({ getValue }) => (
-        <Badge variant={getValue() === 'failed' ? 'destructive' : 'outline'}>
-          {STATE_LABELS[String(getValue())] ?? String(getValue())}
-        </Badge>
-      ),
+      cell: ({ getValue }) => <RunStateBadge state={String(getValue())} />,
     },
     {
       id: 'agent',
