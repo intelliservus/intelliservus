@@ -9,15 +9,24 @@ import { useWorkspaces } from '@/features/workspaces/workspaces-hooks';
 type WorkspacePickerProps = {
   value: string;
   onChange: (workspaceId: string) => void;
+  onTenantChange?: (tenantId: string) => void;
 };
 
-export function WorkspacePicker({ value, onChange }: WorkspacePickerProps) {
+export function WorkspacePicker({
+  value,
+  onChange,
+  onTenantChange,
+}: WorkspacePickerProps) {
   const session = useSession();
   if (session.status !== 'authenticated') {
     return null;
   }
   return session.scope === 'platform' ? (
-    <PlatformWorkspacePicker value={value} onChange={onChange} />
+    <PlatformWorkspacePicker
+      value={value}
+      onChange={onChange}
+      onTenantChange={onTenantChange}
+    />
   ) : (
     <TenantWorkspacePicker value={value} onChange={onChange} />
   );
@@ -63,7 +72,11 @@ function TenantWorkspacePicker({ value, onChange }: WorkspacePickerProps) {
   );
 }
 
-function PlatformWorkspacePicker({ value, onChange }: WorkspacePickerProps) {
+function PlatformWorkspacePicker({
+  value,
+  onChange,
+  onTenantChange,
+}: WorkspacePickerProps) {
   const api = useApi();
   const tenants = useTenants(api);
   const [tenantId, setTenantId] = useState('');
@@ -95,6 +108,7 @@ function PlatformWorkspacePicker({ value, onChange }: WorkspacePickerProps) {
           value={tenantId}
           onChange={(event) => {
             setTenantId(event.target.value);
+            onTenantChange?.(event.target.value);
             onChange('');
           }}
         >

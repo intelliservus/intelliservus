@@ -13,6 +13,7 @@ import { CollaborationPage } from '@/features/collaboration/collaboration-page';
 import { IdentityPage } from '@/features/identity/identity-page';
 import { KnowledgePage } from '@/features/knowledge/knowledge-page';
 import { ModelsPage } from '@/features/models/models-page';
+import { OverviewPage } from '@/features/overview/overview-page';
 import { RunDetailPage } from '@/features/runs/run-detail-page';
 import { RunsPage } from '@/features/runs/runs-page';
 import { TenantDetailPage } from '@/features/tenants/tenant-detail-page';
@@ -23,6 +24,7 @@ import { WorkspaceDetailPage } from '@/features/workspaces/workspace-detail-page
 import { WorkspacesPage } from '@/features/workspaces/workspaces-page';
 
 const modulePages: Record<string, ReactNode> = {
+  overview: <OverviewPage />,
   tenants: <TenantsPage />,
   workspaces: <WorkspacesPage />,
   channels: <ChannelsPage />,

@@ -4,9 +4,22 @@ import { createRunsApi } from '@/features/runs/runs-api';
 
 export const runKeys = {
   all: ['agent-runs'] as const,
+  list: (workspaceId: string) => ['agent-runs', 'list', workspaceId] as const,
   detail: (runId: string) => ['agent-runs', runId] as const,
   trace: (runId: string) => ['agent-runs', runId, 'trace'] as const,
 };
+
+export function useWorkspaceRuns(
+  client: ApiClient,
+  workspaceId: string,
+  limit = 10,
+) {
+  return useQuery({
+    queryKey: runKeys.list(workspaceId),
+    queryFn: () => createRunsApi(client).list(workspaceId, limit),
+    enabled: Boolean(workspaceId),
+  });
+}
 
 export function useRun(client: ApiClient, runId: string) {
   return useQuery({
