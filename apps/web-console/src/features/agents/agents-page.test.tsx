@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -22,6 +22,12 @@ beforeEach(() => {
     ),
     http.get('*/api/v1/workspaces/w1/tools', () =>
       HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+    ),
+    http.get('*/api/v1/workspaces/w1/channels', () =>
+      HttpResponse.json({
+        data: { mapping: null, channels: [] },
+        meta: { request_id: 'r' },
+      }),
     ),
   );
 });
@@ -256,6 +262,76 @@ describe('Agent 详情', () => {
     await waitFor(() => expect(screen.getByText('历史')).toBeDefined());
   });
 
+  it('渠道未绑定时阻止发布并提示必填项', async () => {
+    server.use(
+      http.get('*/api/v1/agents/a1', () =>
+        HttpResponse.json({ data: agent(), meta: { request_id: 'r' } }),
+      ),
+      http.get('*/api/v1/agents/a1/versions', () =>
+        HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+      ),
+    );
+
+    renderDetail(manager);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '补齐必填项' })).toBeDefined(),
+    );
+    expect((screen.getByRole('button', { name: '补齐必填项' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('至少绑定一个渠道')).toBeDefined();
+  });
+
+  it('必填项满足且无待发布版本时主操作是创建版本', async () => {
+    server.use(
+      http.get('*/api/v1/agents/a1', () =>
+        HttpResponse.json({ data: agent(), meta: { request_id: 'r' } }),
+      ),
+      http.get('*/api/v1/agents/a1/versions', () =>
+        HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+      ),
+      http.get('*/api/v1/workspaces/w1/channels', () =>
+        HttpResponse.json({
+          data: {
+            mapping: null,
+            channels: [
+              { id: 'c1', workspaceId: 'w1', inboxId: 'i1', status: 'active', defaultAgentId: 'a1' },
+            ],
+          },
+          meta: { request_id: 'r' },
+        }),
+      ),
+    );
+
+    renderDetail(manager);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '创建版本' })).toBeDefined(),
+    );
+  });
+
+  it('有未保存修改时离开页面需要确认', async () => {
+    server.use(
+      http.get('*/api/v1/agents/a1', () =>
+        HttpResponse.json({ data: agent(), meta: { request_id: 'r' } }),
+      ),
+      http.get('*/api/v1/agents/a1/versions', () =>
+        HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+      ),
+    );
+
+    renderDetail(manager);
+    await waitFor(() => expect(screen.getByLabelText('Agent 指令')).toBeDefined());
+    await userEvent.type(screen.getByLabelText('Agent 指令'), '，补充');
+
+    await userEvent.click(screen.getByRole('link', { name: '返回 Agent 列表' }));
+
+    await waitFor(() =>
+      expect(screen.getByText('离开当前页面？')).toBeDefined(),
+    );
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByText('离开当前页面？')).toBeNull();
+  });
+
   it('发布需要确认，取消不发请求', async () => {
     let publishCalls = 0;
     server.use(
@@ -287,7 +363,8 @@ describe('Agent 详情', () => {
     renderDetail(manager);
     await waitFor(() => expect(screen.getByRole('button', { name: '发布' })).toBeDefined());
 
-    await userEvent.click(screen.getByRole('button', { name: '发布' }));
+    fireEvent.click(screen.getByRole('button', { name: '发布' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeDefined());
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: '取消' }));
 

@@ -188,4 +188,5 @@ test('登录后从页面配置渠道并发布 Agent 版本', async ({ page }) =>
   await page.getByRole('button', { name: '发布' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '确认' }).click();
   await expect(page.getByText('生效中')).toBeVisible();
+  await expect(page.getByRole('link', { name: '回到渠道' })).toBeVisible();
 });

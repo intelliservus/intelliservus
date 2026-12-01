@@ -137,6 +137,14 @@ function setupHandlers() {
 }
 
 function renderDetail(session: SessionState = manager) {
+  server.use(
+    http.get('*/api/v1/workspaces/w1/channels', () =>
+      HttpResponse.json({
+        data: { mapping: null, channels: [] },
+        meta: { request_id: 'r' },
+      }),
+    ),
+  );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { FormProvider, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { useSession } from '@/app/session';
@@ -29,6 +29,8 @@ import type {
   AgentVersion,
 } from '@/features/agents/agents-api';
 import { AgentBindingCard } from '@/features/agents/agent-binding-card';
+import { useLeaveGuard } from '@/features/agents/use-leave-guard';
+import { useChannels } from '@/features/channels/channels-hooks';
 import {
   useAgent,
   useAgentVersions,
@@ -80,11 +82,14 @@ export function AgentDetailPage() {
   const { agentId = '' } = useParams();
   const agent = useAgent(api, agentId);
   const versions = useAgentVersions(api, agentId);
+  const channels = useChannels(api, agent.data?.workspaceId ?? '');
   const updateAgent = useUpdateAgent(api, agentId);
   const createVersion = useCreateAgentVersion(api, agentId);
   const publish = usePublishAgent(api, agentId);
   const rollback = useRollbackAgent(api, agentId);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [draftDirty, setDraftDirty] = useState(false);
+  const leaveGuard = useLeaveGuard(draftDirty);
   const [confirm, setConfirm] = useState<
     { action: 'publish' | 'rollback' | 'archive'; versionId?: string } | null
   >(null);
@@ -154,7 +159,27 @@ export function AgentDetailPage() {
         <>
           {actionError && <PageError message={actionError} />}
 
-          <Card>
+          <AgentWorkflow
+            agent={agent.data}
+            versions={versions.data ?? []}
+            channels={channels.data?.channels ?? []}
+            dirty={draftDirty}
+            canManage={canManage}
+            onCreateVersion={() => {
+              setActionError(null);
+              void createVersion.mutateAsync().catch((error: unknown) =>
+                setActionError(
+                  error instanceof ApiError ? error.message : '创建版本失败',
+                ),
+              );
+            }}
+            onPublish={(versionId) => setConfirm({ action: 'publish', versionId })}
+            onSaveDraft={() =>
+              (document.getElementById('agent-draft-form') as HTMLFormElement | null)?.requestSubmit()
+            }
+          />
+
+          <Card id="agent-draft">
             <CardHeader>
               <CardTitle>草稿</CardTitle>
               <CardDescription>
@@ -165,6 +190,7 @@ export function AgentDetailPage() {
               <AgentDraftForm
                 agent={agent.data}
                 canManage={canManage}
+                onDirtyChange={setDraftDirty}
                 onSave={async (values) => {
                   setActionError(null);
                   await updateAgent.mutateAsync({
@@ -205,11 +231,13 @@ export function AgentDetailPage() {
             </CardContent>
           </Card>
 
-          <AgentBindingCard
-            agent={agent.data}
-            agentId={agentId}
-            canManage={canManage}
-          />
+          <div id="agent-binding">
+            <AgentBindingCard
+              agent={agent.data}
+              agentId={agentId}
+              canManage={canManage}
+            />
+          </div>
 
           <Card>
             <CardHeader>
@@ -257,6 +285,15 @@ export function AgentDetailPage() {
       )}
 
       <ConfirmDialog
+        open={leaveGuard.pendingHref !== null}
+        title="离开当前页面？"
+        description="草稿有未保存的修改，离开后这些修改会丢失。"
+        confirmLabel="离开"
+        onCancel={leaveGuard.cancelLeave}
+        onConfirm={leaveGuard.confirmLeave}
+      />
+
+      <ConfirmDialog
         open={confirm !== null}
         title={
           confirm?.action === 'archive'
@@ -293,13 +330,181 @@ export function AgentDetailPage() {
   );
 }
 
+function AgentWorkflow({
+  agent,
+  versions,
+  channels,
+  dirty,
+  canManage,
+  onCreateVersion,
+  onPublish,
+  onSaveDraft,
+}: {
+  agent: Agent;
+  versions: AgentVersion[];
+  channels: { id: string; defaultAgentId?: string | null }[];
+  dirty: boolean;
+  canManage: boolean;
+  onCreateVersion: () => void;
+  onPublish: (versionId: string) => void;
+  onSaveDraft: () => void;
+}) {
+  const location = useLocation();
+  const activeVersion =
+    versions.find((version) => version.id === agent.activeVersionId) ?? null;
+  const latestVersion =
+    [...versions].sort((a, b) => b.versionNo - a.versionNo)[0] ?? null;
+  const pendingVersion =
+    latestVersion && latestVersion.id !== agent.activeVersionId
+      ? latestVersion
+      : null;
+
+  const hasInstructions = Boolean(agent.draftSnapshot.instructions.trim());
+  const hasModel = Boolean(
+    agent.draftSnapshot.model?.name?.trim() ||
+      agent.draftSnapshot.model?.provider?.trim(),
+  );
+  const channelBound = channels.some(
+    (channel) => channel.defaultAgentId === agent.id,
+  );
+  const required = [
+    { label: '填写 Agent 指令', ok: hasInstructions, href: '#agent-draft' },
+    { label: '配置模型', ok: hasModel, href: '#agent-draft' },
+    {
+      label: '至少绑定一个渠道',
+      ok: channelBound,
+      href: `/channels${location.search ? `?${location.search.replace(/^\?/, '')}` : ''}`,
+    },
+  ];
+  const requiredOk = required.every((item) => item.ok);
+  const optional = [
+    {
+      label: '知识库',
+      ok: Boolean(agent.draftSnapshot.knowledge_base_version_id),
+    },
+    {
+      label: '工具',
+      ok: (agent.draftSnapshot.tool_version_ids ?? []).length > 0,
+    },
+    { label: '自治与接管策略', ok: Boolean(agent.draftSnapshot.autonomy) },
+  ];
+
+  const steps = [
+    { label: '草稿', value: dirty ? '未保存' : '已保存', ok: !dirty },
+    { label: '就绪检查', value: requiredOk ? '通过' : '待补齐', ok: requiredOk },
+    {
+      label: '版本',
+      value: pendingVersion ? `v${pendingVersion.versionNo} 待发布` : '无待发布版本',
+      ok: Boolean(pendingVersion),
+    },
+    {
+      label: '发布',
+      value: activeVersion ? `v${activeVersion.versionNo} 生效` : '未发布',
+      ok: Boolean(activeVersion),
+    },
+  ];
+
+  const primary = dirty
+    ? { label: '保存修改', onClick: onSaveDraft, disabled: !canManage }
+    : !requiredOk
+      ? { label: '补齐必填项', onClick: () => {}, disabled: true }
+      : pendingVersion
+        ? {
+            label: `发布 v${pendingVersion.versionNo}`,
+            onClick: () => onPublish(pendingVersion.id),
+            disabled: !canManage,
+          }
+        : {
+            label: '创建版本',
+            onClick: onCreateVersion,
+            disabled: !canManage,
+          };
+
+  return (
+    <Card>
+      <CardContent className="space-y-4 p-4">
+        <div className="grid gap-2 sm:grid-cols-4">
+          {steps.map((step) => (
+            <div key={step.label} className="rounded-md border bg-muted/30 p-3">
+              <p className="text-xs text-muted-foreground">{step.label}</p>
+              <p
+                className={
+                  step.ok
+                    ? 'text-sm font-medium text-success'
+                    : 'text-sm font-medium text-warning'
+                }
+              >
+                {step.value}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5 text-sm">
+            {required.map((item) => (
+              <p key={item.label} className="flex items-center gap-2">
+                <span className={item.ok ? 'text-success' : 'text-warning'}>
+                  {item.ok ? '✓' : '•'}
+                </span>
+                <span>{item.label}</span>
+                {!item.ok && (
+                  <a
+                    className="text-xs text-primary underline-offset-4 hover:underline"
+                    href={item.href}
+                  >
+                    去处理
+                  </a>
+                )}
+              </p>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              可选：
+              {optional
+                .map((item) => `${item.label}${item.ok ? '✓' : '未配置'}`)
+                .join(' · ')}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {activeVersion && (
+              <>
+                <Link
+                  className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                  to={{ pathname: '/channels', search: location.search }}
+                >
+                  回到渠道
+                </Link>
+                <Link
+                  className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                  to={{ pathname: '/runs', search: location.search }}
+                >
+                  查看运行
+                </Link>
+              </>
+            )}
+            <Button
+              size="sm"
+              disabled={primary.disabled}
+              onClick={primary.onClick}
+            >
+              {primary.label}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function AgentDraftForm({
   agent,
   canManage,
+  onDirtyChange,
   onSave,
 }: {
   agent: Agent;
   canManage: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onSave: (values: DraftValues) => Promise<void>;
 }) {
   const form = useForm<DraftValues>({
@@ -307,11 +512,17 @@ function AgentDraftForm({
     defaultValues: toDefaults(agent.draftSnapshot),
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const dirty = form.formState.isDirty;
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
 
   const submit = form.handleSubmit(async (values) => {
     setFormError(null);
     try {
       await onSave(values);
+      form.reset(values);
     } catch (error) {
       if (!applyServerFieldErrors(form.setError, error)) {
         setFormError(error instanceof ApiError ? error.message : '保存草稿失败');
@@ -321,7 +532,7 @@ function AgentDraftForm({
 
   return (
     <FormProvider {...form}>
-      <form className="space-y-4" onSubmit={submit} noValidate>
+      <form id="agent-draft-form" className="space-y-4" onSubmit={submit} noValidate>
         <fieldset disabled={!canManage} className="space-y-4">
         <div className="space-y-1.5">
           <label className="text-sm font-medium" htmlFor="instructions">
