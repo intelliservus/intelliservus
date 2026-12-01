@@ -15,6 +15,8 @@ export function createCollaborationApi(client: ApiClient) {
   return {
     listHandoffs: (workspaceId: string) =>
       client.get<Handoff[]>(`workspaces/${workspaceId}/handoffs`),
+    createHandoff: (conversationId: string, reason: string) =>
+      client.post<Handoff>(`conversations/${conversationId}/handoff`, { reason }),
     getSettings: (workspaceId: string) =>
       client.get<HandoffSettings>(`workspaces/${workspaceId}/handoff-settings`),
     putSettings: (workspaceId: string, input: HandoffSettingsInput) =>

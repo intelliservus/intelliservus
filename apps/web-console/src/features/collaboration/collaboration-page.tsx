@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import type {
   Handoff,
   HandoffSettings,
+  HandoffSettingsInput,
   OfflineMessage,
   OfflineStatus,
   ReplyDraft,
@@ -30,6 +31,7 @@ import {
   useCloseOffline,
   useConfirmDraft,
   useConversationDrafts,
+  useCreateHandoff,
   useHandoffSettings,
   useHandoffs,
   useOfflineMessages,
@@ -71,6 +73,9 @@ function CollaborationPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="space-y-4">
       <HandoffsSection workspaceId={workspaceId} />
+      {permissions.includes('handoff:manage') && (
+        <ManualHandoffSection workspaceId={workspaceId} />
+      )}
       <DraftsSection canConfirm={permissions.includes('run:confirm')} />
       <SettingsSection
         workspaceId={workspaceId}
@@ -142,6 +147,81 @@ function HandoffsSection({ workspaceId }: { workspaceId: string }) {
             emptyMessage="暂无接管记录"
           />
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ManualHandoffSection({ workspaceId }: { workspaceId: string }) {
+  const api = useApi();
+  const createHandoff = useCreateHandoff(api, workspaceId);
+  const [conversationId, setConversationId] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState(false);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>手动创建接管</CardTitle>
+        <CardDescription>按会话 ID 触发接管；成功后接管记录会刷新。</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {created && (
+          <p role="status" className="rounded-md border p-3 text-sm">
+            接管已创建
+          </p>
+        )}
+        {error && <PageError message={error} />}
+        <form
+          className="grid gap-3 md:grid-cols-[2fr_3fr_auto]"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError(null);
+            setCreated(false);
+            void createHandoff
+              .mutateAsync({
+                conversationId: conversationId.trim(),
+                reason: reason.trim(),
+              })
+              .then(
+                () => {
+                  setCreated(true);
+                  setConversationId('');
+                  setReason('');
+                },
+                (err: unknown) =>
+                  setError(err instanceof ApiError ? err.message : '创建接管失败'),
+              );
+          }}
+        >
+          <label className="space-y-1 text-sm">
+            <span className="font-medium">接管会话 ID</span>
+            <input
+              aria-label="接管会话 ID"
+              className="h-9 w-full rounded-md border bg-background px-3 font-mono text-sm"
+              value={conversationId}
+              onChange={(event) => setConversationId(event.target.value)}
+            />
+          </label>
+          <label className="space-y-1 text-sm">
+            <span className="font-medium">原因</span>
+            <input
+              aria-label="接管原因"
+              className="h-9 w-full rounded-md border bg-background px-3"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+          <div className="flex items-end">
+            <Button
+              type="submit"
+              disabled={!conversationId.trim() || createHandoff.isPending}
+            >
+              {createHandoff.isPending ? '创建中…' : '创建接管'}
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );
@@ -332,6 +412,33 @@ function SettingsSection({
   );
 }
 
+type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+type Interval = { start: string; end: string };
+type WeeklyHoursState = Record<Weekday, Interval[]>;
+
+const WEEK_DAYS: Array<{ key: Weekday; label: string }> = [
+  { key: 'mon', label: '周一' },
+  { key: 'tue', label: '周二' },
+  { key: 'wed', label: '周三' },
+  { key: 'thu', label: '周四' },
+  { key: 'fri', label: '周五' },
+  { key: 'sat', label: '周六' },
+  { key: 'sun', label: '周日' },
+];
+
+function toWeeklyHours(raw: HandoffSettings['weeklyHours']): WeeklyHoursState {
+  const result = {} as WeeklyHoursState;
+  for (const day of WEEK_DAYS) {
+    const intervals = raw?.[day.key];
+    result[day.key] = Array.isArray(intervals)
+      ? intervals
+          .filter((item) => Array.isArray(item) && item.length === 2)
+          .map(([start, end]) => ({ start: String(start), end: String(end) }))
+      : [];
+  }
+  return result;
+}
+
 function SettingsForm({
   settings,
   canManage,
@@ -339,13 +446,7 @@ function SettingsForm({
 }: {
   settings: HandoffSettings;
   canManage: boolean;
-  onSave: (input: {
-    timezone: string;
-    manual_offline: boolean;
-    recovery_strategy: 'resume_ai' | 'stay_silent';
-    offline_message: string | null;
-    expected_reply: string | null;
-  }) => Promise<void>;
+  onSave: (input: HandoffSettingsInput) => Promise<void>;
 }) {
   const [form, setForm] = useState({
     timezone: settings.timezone,
@@ -354,6 +455,13 @@ function SettingsForm({
     offlineMessage: settings.offlineMessage ?? '',
     expectedReply: settings.expectedReply ?? '',
   });
+  const [weeklyHours, setWeeklyHours] = useState<WeeklyHoursState>(() =>
+    toWeeklyHours(settings.weeklyHours),
+  );
+  const [holidays, setHolidays] = useState<string[]>(settings.holidays ?? []);
+  const [holidayDraft, setHolidayDraft] = useState('');
+  const [teamId, setTeamId] = useState(settings.chatwootTeamId ?? '');
+  const [assigneeId, setAssigneeId] = useState(settings.chatwootAssigneeId ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -363,6 +471,27 @@ function SettingsForm({
       onSubmit={(event) => {
         event.preventDefault();
         setError(null);
+        for (const day of WEEK_DAYS) {
+          for (const interval of weeklyHours[day.key]) {
+            if (!interval.start || !interval.end) {
+              setError(`${day.label}的工作时间必须填写开始与结束`);
+              return;
+            }
+            if (interval.start >= interval.end) {
+              setError(`${day.label}的工作时间开始必须早于结束`);
+              return;
+            }
+          }
+        }
+        const hasSchedule = WEEK_DAYS.some((day) => weeklyHours[day.key].length > 0);
+        const weeklyPayload = hasSchedule
+          ? Object.fromEntries(
+              WEEK_DAYS.map((day) => [
+                day.key,
+                weeklyHours[day.key].map((interval) => [interval.start, interval.end]),
+              ]),
+            )
+          : {};
         setSaving(true);
         void onSave({
           timezone: form.timezone.trim(),
@@ -370,6 +499,10 @@ function SettingsForm({
           recovery_strategy: form.recoveryStrategy,
           offline_message: form.offlineMessage.trim() || null,
           expected_reply: form.expectedReply.trim() || null,
+          weekly_hours: weeklyPayload,
+          holidays,
+          chatwoot_team_id: teamId.trim() || null,
+          chatwoot_assignee_id: assigneeId.trim() || null,
         })
           .catch((err: unknown) => {
             setError(err instanceof ApiError ? err.message : '保存接管设置失败');
@@ -416,6 +549,167 @@ function SettingsForm({
         />
         手动置为离线
       </label>
+
+      <section className="space-y-2">
+        <h3 className="text-base font-semibold">工作时间</h3>
+        <p className="text-xs text-muted-foreground">
+          未设置任何时段时视为 7×24 在线；某天没有时段视为休息。
+        </p>
+        {WEEK_DAYS.map((day) => (
+          <div key={day.key} className="space-y-2 rounded-md border p-2">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">{day.label}</span>
+              {canManage && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    setWeeklyHours({
+                      ...weeklyHours,
+                      [day.key]: [
+                        ...weeklyHours[day.key],
+                        { start: '09:00', end: '18:00' },
+                      ],
+                    })
+                  }
+                >
+                  添加时段
+                </Button>
+              )}
+            </div>
+            {weeklyHours[day.key].length === 0 ? (
+              <p className="text-sm text-muted-foreground">休息 / 未设置</p>
+            ) : (
+              weeklyHours[day.key].map((interval, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <input
+                    aria-label={`${day.label} 开始 ${index + 1}`}
+                    type="time"
+                    className="h-9 rounded-md border bg-background px-2 text-sm"
+                    value={interval.start}
+                    disabled={!canManage}
+                    onChange={(event) => {
+                      const next = weeklyHours[day.key].map((item, i) =>
+                        i === index ? { ...item, start: event.target.value } : item,
+                      );
+                      setWeeklyHours({ ...weeklyHours, [day.key]: next });
+                    }}
+                  />
+                  <span className="text-sm text-muted-foreground">–</span>
+                  <input
+                    aria-label={`${day.label} 结束 ${index + 1}`}
+                    type="time"
+                    className="h-9 rounded-md border bg-background px-2 text-sm"
+                    value={interval.end}
+                    disabled={!canManage}
+                    onChange={(event) => {
+                      const next = weeklyHours[day.key].map((item, i) =>
+                        i === index ? { ...item, end: event.target.value } : item,
+                      );
+                      setWeeklyHours({ ...weeklyHours, [day.key]: next });
+                    }}
+                  />
+                  {canManage && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="destructive"
+                      onClick={() =>
+                        setWeeklyHours({
+                          ...weeklyHours,
+                          [day.key]: weeklyHours[day.key].filter((_, i) => i !== index),
+                        })
+                      }
+                    >
+                      删除时段
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        ))}
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="text-base font-semibold">节假日</h3>
+        {canManage && (
+          <div className="flex items-end gap-2">
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">日期</span>
+              <input
+                aria-label="节假日日期"
+                type="date"
+                className="h-9 rounded-md border bg-background px-3"
+                value={holidayDraft}
+                onChange={(event) => setHolidayDraft(event.target.value)}
+              />
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!holidayDraft || holidays.includes(holidayDraft)}
+              onClick={() => {
+                setHolidays([...holidays, holidayDraft].sort());
+                setHolidayDraft('');
+              }}
+            >
+              添加节假日
+            </Button>
+          </div>
+        )}
+        {holidays.length === 0 ? (
+          <p className="text-sm text-muted-foreground">未设置节假日。</p>
+        ) : (
+          <ul className="space-y-1">
+            {holidays.map((date) => (
+              <li
+                key={date}
+                className="flex items-center justify-between rounded-md border px-3 py-1.5 text-sm"
+              >
+                {date}
+                {canManage && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-label={`删除节假日 ${date}`}
+                    onClick={() => setHolidays(holidays.filter((item) => item !== date))}
+                  >
+                    删除
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Chatwoot Team ID</span>
+          <input
+            aria-label="Chatwoot Team ID"
+            className="h-9 w-full rounded-md border bg-background px-3"
+            value={teamId}
+            disabled={!canManage}
+            onChange={(event) => setTeamId(event.target.value)}
+          />
+        </label>
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Chatwoot Assignee ID</span>
+          <input
+            aria-label="Chatwoot Assignee ID"
+            className="h-9 w-full rounded-md border bg-background px-3"
+            value={assigneeId}
+            disabled={!canManage}
+            onChange={(event) => setAssigneeId(event.target.value)}
+          />
+        </label>
+      </div>
+
       <label className="block space-y-1 text-sm">
         <span className="font-medium">离线留言提示</span>
         <Textarea

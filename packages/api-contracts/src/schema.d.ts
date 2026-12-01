@@ -1372,11 +1372,14 @@ export interface components {
             /** Format: date-time */
             syncedAt?: string | null;
         };
+        WeeklyHours: {
+            [key: string]: string[][];
+        };
         HandoffSettings: {
             /** Format: uuid */
             workspaceId?: string;
             timezone: string;
-            weeklyHours?: Record<string, never>;
+            weeklyHours?: components["schemas"]["WeeklyHours"];
             holidays?: string[];
             offlineMessage?: string | null;
             expectedReply?: string | null;
@@ -1388,7 +1391,7 @@ export interface components {
         };
         HandoffSettingsRequest: {
             timezone?: string;
-            weekly_hours?: Record<string, never>;
+            weekly_hours?: components["schemas"]["WeeklyHours"];
             holidays?: string[];
             offline_message?: string | null;
             expected_reply?: string | null;

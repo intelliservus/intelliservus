@@ -24,6 +24,16 @@ export function useHandoffs(client: ApiClient, workspaceId: string) {
   });
 }
 
+export function useCreateHandoff(client: ApiClient, workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ conversationId, reason }: { conversationId: string; reason: string }) =>
+      createCollaborationApi(client).createHandoff(conversationId, reason),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: collaborationKeys.handoffs(workspaceId) }),
+  });
+}
+
 export function useHandoffSettings(client: ApiClient, workspaceId: string) {
   return useQuery({
     queryKey: collaborationKeys.settings(workspaceId),

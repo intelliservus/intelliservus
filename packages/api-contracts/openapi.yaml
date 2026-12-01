@@ -3034,6 +3034,14 @@ components:
         syncedAt:
           type: [string, 'null']
           format: date-time
+    WeeklyHours:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          type: array
+          items:
+            type: string
     HandoffSettings:
       type: object
       required: [timezone, recoveryStrategy]
@@ -3044,7 +3052,7 @@ components:
         timezone:
           type: string
         weeklyHours:
-          type: object
+          $ref: '#/components/schemas/WeeklyHours'
         holidays:
           type: array
           items:
@@ -3069,7 +3077,7 @@ components:
         timezone:
           type: string
         weekly_hours:
-          type: object
+          $ref: '#/components/schemas/WeeklyHours'
         holidays:
           type: array
           items:

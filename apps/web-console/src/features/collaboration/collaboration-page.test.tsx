@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -180,7 +180,7 @@ describe('协作页面', () => {
 
     renderCollaboration(manager);
     await selectWorkspace();
-    await userEvent.type(screen.getByLabelText('会话 ID'), 'c1');
+    await userEvent.type(screen.getByLabelText('会话 ID', { exact: true }), 'c1');
     await userEvent.click(screen.getByRole('button', { name: '查询草稿' }));
 
     await waitFor(() => expect(screen.getByLabelText('草稿内容 d1')).toBeDefined());
@@ -210,7 +210,7 @@ describe('协作页面', () => {
 
     renderCollaboration(manager);
     await selectWorkspace();
-    await userEvent.type(screen.getByLabelText('会话 ID'), 'c1');
+    await userEvent.type(screen.getByLabelText('会话 ID', { exact: true }), 'c1');
     await userEvent.click(screen.getByRole('button', { name: '查询草稿' }));
     await waitFor(() => expect(screen.getByLabelText('拒绝原因 d1')).toBeDefined());
 
@@ -354,6 +354,103 @@ describe('协作页面', () => {
     expect(rejectCalls).toBe(0);
   });
 
+  it('保存工作时间、节假日与 Chatwoot 映射', async () => {
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.put('*/api/v1/workspaces/w1/handoff-settings', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ data: settings(), meta: { request_id: 'r2' } });
+      }),
+    );
+
+    renderCollaboration(manager);
+    await selectWorkspace();
+    await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
+
+    await userEvent.click(screen.getAllByRole('button', { name: '添加时段' })[0]!);
+    fireEvent.change(screen.getByLabelText('周一 开始 1'), {
+      target: { value: '08:30' },
+    });
+    fireEvent.change(screen.getByLabelText('节假日日期'), {
+      target: { value: '2026-12-25' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '添加节假日' }));
+    await userEvent.type(screen.getByLabelText('Chatwoot Team ID'), '7');
+    await userEvent.type(screen.getByLabelText('Chatwoot Assignee ID'), '8');
+    await userEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toMatchObject({
+      weekly_hours: { mon: [['08:30', '18:00']] },
+      holidays: ['2026-12-25'],
+      chatwoot_team_id: '7',
+      chatwoot_assignee_id: '8',
+    });
+  });
+
+  it('非法工作时间阻止提交', async () => {
+    let putCalls = 0;
+    server.use(
+      http.put('*/api/v1/workspaces/w1/handoff-settings', () => {
+        putCalls += 1;
+        return HttpResponse.json({ data: settings(), meta: { request_id: 'r2' } });
+      }),
+    );
+
+    renderCollaboration(manager);
+    await selectWorkspace();
+    await waitFor(() => expect(screen.getByDisplayValue('UTC')).toBeDefined());
+
+    await userEvent.click(screen.getAllByRole('button', { name: '添加时段' })[0]!);
+    fireEvent.change(screen.getByLabelText('周一 结束 1'), {
+      target: { value: '08:00' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: '保存设置' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('开始必须早于结束'),
+    );
+    expect(putCalls).toBe(0);
+  });
+
+  it('手动创建接管', async () => {
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.post('*/api/v1/conversations/c1/handoff', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ data: handoff, meta: { request_id: 'r2' } }, { status: 201 });
+      }),
+    );
+
+    renderCollaboration(manager);
+    await selectWorkspace();
+    await waitFor(() => expect(screen.getByText('手动创建接管')).toBeDefined());
+
+    await userEvent.type(screen.getByLabelText('接管会话 ID'), 'c1');
+    await userEvent.type(screen.getByLabelText('接管原因'), '客户要求');
+    await userEvent.click(screen.getByRole('button', { name: '创建接管' }));
+
+    await waitFor(() => expect(body).toMatchObject({ reason: '客户要求' }));
+    await waitFor(() => expect(screen.getByText('接管已创建')).toBeDefined());
+  });
+
+  it('手动接管失败显示错误', async () => {
+    server.use(
+      http.post('*/api/v1/conversations/c1/handoff', () =>
+        HttpResponse.json(errorEnvelope('RESOURCE_NOT_FOUND'), { status: 404 }),
+      ),
+    );
+
+    renderCollaboration(manager);
+    await selectWorkspace();
+    await waitFor(() => expect(screen.getByText('手动创建接管')).toBeDefined());
+
+    await userEvent.type(screen.getByLabelText('接管会话 ID'), 'c1');
+    await userEvent.click(screen.getByRole('button', { name: '创建接管' }));
+
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('测试错误'));
+  });
+
   it('只读用户看不到写操作', async () => {
     server.use(
       http.get('*/api/v1/workspaces/w1/handoffs', () =>
@@ -375,6 +472,7 @@ describe('协作页面', () => {
     expect(screen.queryByRole('button', { name: '认领' })).toBeNull();
     expect(screen.queryByRole('button', { name: '关闭' })).toBeNull();
     expect(screen.queryByRole('button', { name: '批准执行' })).toBeNull();
+    expect(screen.queryByText('手动创建接管')).toBeNull();
     expect((screen.getByLabelText('时区') as HTMLInputElement).disabled).toBe(true);
   });
 });

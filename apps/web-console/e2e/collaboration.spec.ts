@@ -151,7 +151,7 @@ test('登录后确认 A1 草稿并批准工具执行', async ({ page }) => {
   await page.getByLabel('工作空间').selectOption('w1');
 
   // A1 草稿
-  await page.getByLabel('会话 ID').fill('c1');
+  await page.getByLabel('会话 ID', { exact: true }).fill('c1');
   await page.getByRole('button', { name: '查询草稿' }).click();
   await expect(page.getByLabel('草稿内容 d1')).toBeVisible();
   await page.getByLabel('草稿内容 d1').fill('修改后的回复');
