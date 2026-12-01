@@ -10,6 +10,7 @@ import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-st
 import { PageHeader } from '@/components/page-header';
 import { NameForm } from '@/components/form/name-form';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { ResourceStatusBadge } from '@/components/status-badge';
 import {
   Card,
@@ -26,7 +27,7 @@ export function AgentsPage() {
 
   return (
     <section className="space-y-4">
-      <PageHeader title="Agent" description="管理 Agent 草稿、版本与发布。" />
+      <PageHeader title="AI 智能体" description="管理 AI 智能体草稿、版本与发布。" />
 
       {scope.status === 'invalid' && scope.error ? (
         <PageError message={scope.error} />
@@ -86,9 +87,9 @@ function AgentsPanel({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="space-y-4">
       {canManage && (
-        <Card>
+        <Card id="agent-create">
           <CardHeader>
-            <CardTitle>创建 Agent</CardTitle>
+            <CardTitle>创建 AI 智能体</CardTitle>
             <CardDescription>创建后可编辑草稿、生成版本并发布。</CardDescription>
           </CardHeader>
           <CardContent>
@@ -115,7 +116,16 @@ function AgentsPanel({ workspaceId }: { workspaceId: string }) {
           onRetry={() => void agents.refetch()}
         />
       ) : (
-        <DataTable columns={columns} data={agents.data ?? []} emptyMessage="暂无 Agent" />
+        <DataTable
+          columns={columns}
+          data={agents.data ?? []}
+          emptyMessage="暂无 AI 智能体"
+          emptyAction={
+            <Button variant="outline" size="sm" asChild>
+              <a href="#agent-create">创建 AI 智能体</a>
+            </Button>
+          }
+        />
       )}
     </div>
   );

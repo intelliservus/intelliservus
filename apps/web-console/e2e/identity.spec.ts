@@ -125,6 +125,7 @@ test('登录后保存身份配置并吊销身份链接', async ({ page }) => {
 
   await page.getByRole('link', { name: '身份', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '身份' })).toBeVisible();
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

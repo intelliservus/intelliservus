@@ -1,10 +1,13 @@
+import type { ColumnDef } from '@tanstack/react-table';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
 import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
-import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
+import { DataTable } from '@/components/data-table/data-table';
+import { PageEmpty, PageError } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
+import { RelativeTime } from '@/components/relative-time';
 import { RunStateBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +26,7 @@ import {
   useWorkspaceDrafts,
 } from '@/features/collaboration/collaboration-hooks';
 import { useKnowledgeBases } from '@/features/knowledge/knowledge-hooks';
+import type { AgentRun } from '@/features/runs/runs-api';
 import { useWorkspaceRuns } from '@/features/runs/runs-hooks';
 import { useTools } from '@/features/tools/tools-hooks';
 
@@ -86,7 +90,7 @@ function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
   const drafts = useWorkspaceDrafts(api, workspaceId, 'pending');
   const offline = useOfflineMessages(api, workspaceId, 'pending');
   const approvals = useToolApprovals(api, workspaceId);
-  const runs = useWorkspaceRuns(api, workspaceId);
+  const runs = useWorkspaceRuns(api, workspaceId, 50);
   const failedRuns = useWorkspaceRuns(api, workspaceId, 50, 'failed');
   const location = useLocation();
 
@@ -99,44 +103,54 @@ function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
   const queueHref = { pathname: '/queues', search: location.search };
 
   return (
-    <div className="space-y-4">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <AttentionCard
-          label="待接管"
-          value={pendingHandoffs}
-          to={queueHref}
-          isLoading={handoffs.isPending}
-          isError={handoffs.isError}
-        />
-        <AttentionCard
-          label="待确认草稿"
-          value={drafts.data?.items.length}
-          to={queueHref}
-          isLoading={drafts.isPending}
-          isError={drafts.isError}
-        />
-        <AttentionCard
-          label="待审批工具"
-          value={pendingApprovals}
-          to={queueHref}
-          isLoading={approvals.isPending}
-          isError={approvals.isError}
-        />
-        <AttentionCard
-          label="离线留言"
-          value={offline.data?.length}
-          to={queueHref}
-          isLoading={offline.isPending}
-          isError={offline.isError}
-        />
-        <AttentionCard
-          label="失败 Run"
-          value={failedRuns.data?.items.length}
-          to={queueHref}
-          isLoading={failedRuns.isPending}
-          isError={failedRuns.isError}
-        />
+    <div className="space-y-6">
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium text-muted-foreground">今日待办</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <AttentionCard
+            label="待接管"
+            value={pendingHandoffs}
+            to={queueHref}
+            isLoading={handoffs.isPending}
+            isError={handoffs.isError}
+          />
+          <AttentionCard
+            label="待确认草稿"
+            value={drafts.data?.items.length}
+            to={queueHref}
+            isLoading={drafts.isPending}
+            isError={drafts.isError}
+          />
+          <AttentionCard
+            label="待审批工具"
+            value={pendingApprovals}
+            to={queueHref}
+            isLoading={approvals.isPending}
+            isError={approvals.isError}
+          />
+          <AttentionCard
+            label="离线留言"
+            value={offline.data?.length}
+            to={queueHref}
+            isLoading={offline.isPending}
+            isError={offline.isError}
+          />
+          <AttentionCard
+            label="失败 Run"
+            value={failedRuns.data?.items.length}
+            to={queueHref}
+            isLoading={failedRuns.isPending}
+            isError={failedRuns.isError}
+          />
+        </div>
       </section>
+
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium text-muted-foreground">AI 运行</h2>
+        <RunOverview runs={runs} />
+      </section>
+
+      <RecentRuns runs={runs} workspaceId={workspaceId} />
 
       <section className="space-y-2">
         <h2 className="text-sm font-medium text-muted-foreground">资源</h2>
@@ -149,7 +163,7 @@ function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
             onRetry={() => void channels.refetch()}
           />
           <MetricCard
-            label="Agent"
+            label="AI 智能体"
             value={agents.data?.length}
             isLoading={agents.isPending}
             isError={agents.isError}
@@ -172,11 +186,13 @@ function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
         </div>
       </section>
 
-      <RecentRuns runs={runs} workspaceId={workspaceId} />
-      <QuickLinks />
+      <p className="text-xs text-muted-foreground">
+        运营指标（解决率、用量、成本）将在 M6 交付，当前暂未启用。
+      </p>
     </div>
   );
 }
+
 
 function AttentionCard({
   label,
@@ -241,6 +257,46 @@ function MetricCard({
   );
 }
 
+function RunOverview({ runs }: { runs: ReturnType<typeof useWorkspaceRuns> }) {
+  const items = runs.data?.items ?? [];
+  const succeeded = items.filter((run) => run.state === 'succeeded').length;
+  const failed = items.filter((run) => run.state === 'failed').length;
+  const durations = items
+    .map((run) =>
+      run.startedAt && run.finishedAt
+        ? new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime()
+        : null,
+    )
+    .filter((value): value is number => value !== null);
+  const average =
+    durations.length > 0
+      ? durations.reduce((sum, value) => sum + value, 0) / durations.length
+      : null;
+
+  const value = (input: number | null) =>
+    runs.isPending ? '…' : runs.isError ? '—' : input === null ? '—' : input;
+  const averageLabel =
+    average === null ? null : average < 1000 ? `${Math.round(average)} ms` : `${(average / 1000).toFixed(1)} s`;
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Stat label="运行数" value={value(items.length)} />
+      <Stat label="成功" value={value(succeeded)} />
+      <Stat label="失败" value={value(failed)} />
+      <Stat label="平均耗时" value={runs.isPending || runs.isError ? '…' : (averageLabel ?? '—')} />
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number | string }) {
+  return (
+    <div className="rounded-lg border bg-card p-4">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold">{value}</p>
+    </div>
+  );
+}
+
 function RecentRuns({
   runs,
   workspaceId,
@@ -253,77 +309,82 @@ function RecentRuns({
   const location = useLocation();
   const agentName = (agentId: string) =>
     (agents.data ?? []).find((agent) => agent.id === agentId)?.name ?? agentId.slice(0, 8);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>最近运行</CardTitle>
-        <CardDescription>最近 10 条 Agent Run。</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {runs.isPending ? (
-          <PageLoading message="正在加载运行…" />
-        ) : runs.isError ? (
-          <PageError
-            message={runs.error instanceof ApiError ? runs.error.message : '运行加载失败'}
-            onRetry={() => void runs.refetch()}
-          />
-        ) : !runs.data?.items.length ? (
-          <p className="text-sm text-muted-foreground">暂无运行记录。</p>
-        ) : (
-          <ul className="divide-y">
-            {runs.data.items.map((run) => (
-              <li key={run.id} className="flex items-center justify-between gap-3 py-2">
-                <Link
-                  className="font-mono text-xs underline-offset-4 hover:underline"
-                  to={{ pathname: `/runs/${run.id}`, search: location.search }}
-                >
-                  {run.id}
-                </Link>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>{agentName(run.agentId)}</span>
-                  <RunStateBadge state={run.state} />
-                  <span>
-                    {run.createdAt
-                      ? new Date(run.createdAt).toLocaleString()
-                      : '—'}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
-function QuickLinks() {
-  const location = useLocation();
-  const links: Array<{ to: string; label: string }> = [
-    { to: '/channels', label: '渠道' },
-    { to: '/agents', label: 'Agent' },
-    { to: '/knowledge', label: '知识库' },
-    { to: '/tools', label: '工具' },
-    { to: '/collaboration', label: '协作' },
-    { to: '/audit', label: '审计' },
+  const columns: ColumnDef<AgentRun, unknown>[] = [
+    {
+      accessorKey: 'state',
+      header: '状态',
+      cell: ({ getValue }) => <RunStateBadge state={String(getValue())} />,
+    },
+    {
+      id: 'agent',
+      header: 'AI 智能体',
+      cell: ({ row }) => agentName(row.original.agentId),
+    },
+    {
+      id: 'time',
+      header: '时间',
+      cell: ({ row }) => <RelativeTime value={row.original.createdAt} />,
+    },
+    {
+      id: 'duration',
+      header: '耗时',
+      cell: ({ row }) => {
+        const { startedAt, finishedAt } = row.original;
+        if (!startedAt || !finishedAt) {
+          return '—';
+        }
+        const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+        return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+      },
+    },
+    {
+      id: 'actions',
+      header: '操作',
+      cell: ({ row }) => (
+        <Button variant="outline" size="sm" asChild>
+          <Link
+            to={{ pathname: `/runs/${row.original.id}`, search: location.search }}
+          >
+            查看
+          </Link>
+        </Button>
+      ),
+    },
   ];
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>快捷入口</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          {links.map((link) => (
-            <Button key={link.to} variant="outline" size="sm" asChild>
-              <Link to={{ pathname: link.to, search: location.search }}>{link.label}</Link>
-            </Button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          运营指标（解决率、用量、成本）将在 M6 交付，当前暂未启用。
-        </p>
-      </CardContent>
-    </Card>
+    <section className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium text-muted-foreground">最近运行</h2>
+        <Link
+          className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+          to={{ pathname: '/runs', search: location.search }}
+        >
+          查看全部
+        </Link>
+      </div>
+      <DataTable
+        columns={columns}
+        data={(runs.data?.items ?? []).slice(0, 5)}
+        isLoading={runs.isPending}
+        errorMessage={
+          runs.isError
+            ? runs.error instanceof ApiError
+              ? runs.error.message
+              : '运行加载失败'
+            : null
+        }
+        onRetry={() => void runs.refetch()}
+        emptyMessage="暂无运行记录"
+        emptyAction={
+          <Button variant="outline" size="sm" asChild>
+            <Link to={{ pathname: '/channels', search: location.search }}>
+              连接 Chatwoot
+            </Link>
+          </Button>
+        }
+      />
+    </section>
   );
 }

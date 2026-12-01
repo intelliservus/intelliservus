@@ -67,7 +67,7 @@ export function ChannelsPage() {
 
   return (
     <section className="space-y-4">
-      <PageHeader title="渠道" description="管理 Chatwoot 映射与工作空间渠道。" />
+      <PageHeader title="Chatwoot 接入" description="管理 Chatwoot 映射与工作空间渠道。" />
 
       {scope.status === 'invalid' && scope.error ? (
         <PageError message={scope.error} />
@@ -143,12 +143,17 @@ function ChannelsPanel({ workspaceId }: { workspaceId: string }) {
             columns={columns}
             data={channels.data?.channels ?? []}
             emptyMessage="暂无渠道"
+            emptyAction={
+              <Button variant="outline" size="sm" asChild>
+                <a href="#channel-create">添加渠道</a>
+              </Button>
+            }
           />
         </>
       )}
 
       {canManage && (
-        <Card>
+        <Card id="channel-create">
           <CardHeader>
             <CardTitle>添加渠道</CardTitle>
             <CardDescription>登记已有 Chatwoot Channel，或自动开通新 Inbox。</CardDescription>

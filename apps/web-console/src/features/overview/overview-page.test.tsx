@@ -137,7 +137,7 @@ describe('工作台页面', () => {
     await waitFor(() =>
       expect(screen.getByTestId('metric-渠道').textContent).toBe('2'),
     );
-    expect(screen.getByTestId('metric-Agent').textContent).toBe('3');
+    expect(screen.getByTestId('metric-AI 智能体').textContent).toBe('3');
     expect(screen.getByTestId('metric-知识库').textContent).toBe('1');
     expect(screen.getByTestId('metric-工具').textContent).toBe('4');
     expect(screen.getByTestId('attention-待接管').textContent).toBe('5');
@@ -145,13 +145,15 @@ describe('工作台页面', () => {
     expect(screen.getByTestId('attention-待审批工具').textContent).toBe('7');
     expect(screen.getByTestId('attention-离线留言').textContent).toBe('6');
     expect(screen.getByTestId('attention-失败 Run').textContent).toBe('1');
+    expect(screen.getByRole('heading', { name: '今日待办' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'AI 运行' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: '资源' })).toBeDefined();
 
-    const runLink = screen.getByRole('link', { name: 'run-1' });
+    const runLink = screen.getAllByRole('link', { name: '查看' })[0]!;
     expect(runLink.getAttribute('href')).toBe('/runs/run-1');
     expect(screen.getByText('运营指标（解决率、用量、成本）将在 M6 交付，当前暂未启用。')).toBeDefined();
 
-    await userEvent.click(screen.getByRole('link', { name: '渠道' }));
-    expect(screen.getByText('渠道页面')).toBeDefined();
+    expect(screen.queryByRole('link', { name: '渠道' })).toBeNull();
   });
 
   it('租户管理员使用全局范围查看工作空间概览', async () => {

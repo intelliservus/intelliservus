@@ -158,8 +158,9 @@ test('登录后从页面配置渠道并发布 Agent 版本', async ({ page }) =>
   await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 渠道
-  await page.getByRole('link', { name: '渠道', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: '渠道' })).toBeVisible();
+  await page.getByRole('link', { name: 'Chatwoot 接入', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chatwoot 接入' })).toBeVisible();
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');
@@ -171,8 +172,9 @@ test('登录后从页面配置渠道并发布 Agent 版本', async ({ page }) =>
   await expect(page.getByText('新渠道名')).toBeVisible();
 
   // Agent
-  await page.getByRole('link', { name: 'Agent', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Agent' })).toBeVisible();
+  await page.getByRole('link', { name: 'AI 智能体', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'AI 智能体' })).toBeVisible();
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

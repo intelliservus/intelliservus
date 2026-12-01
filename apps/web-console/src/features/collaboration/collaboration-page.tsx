@@ -48,7 +48,7 @@ export function CollaborationPage() {
 
   return (
     <section className="space-y-4">
-      <PageHeader title="协作" description="处理接管、A1 草稿、离线留言与工具审批。" />
+      <PageHeader title="AI 待办" description="处理接管、A1 草稿、离线留言与工具审批。" />
 
       {scope.status === 'invalid' && scope.error ? (
         <PageError message={scope.error} />

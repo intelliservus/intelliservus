@@ -201,6 +201,10 @@ export function ScopeValueProvider({
   return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
 }
 
+export function useOptionalScope(): ScopeState | null {
+  return useContext(ScopeContext);
+}
+
 export function useScope(): ScopeState {
   const value = useContext(ScopeContext);
   if (!value) {

@@ -105,6 +105,7 @@ test('登录后查看 Run 列表、筛选并打开 Trace', async ({ page }) => {
   await page.getByRole('link', { name: '运行', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '运行' })).toBeVisible();
 
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

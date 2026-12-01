@@ -69,7 +69,14 @@ async function mockApi(page: Page) {
       return ok([{ id: 'tl1' }, { id: 'tl2' }, { id: 'tl3' }, { id: 'tl4' }]);
     }
     if (path === '/api/v1/workspaces/w1/handoffs' && method === 'GET') {
-      return ok([1, 2, 3, 4, 5].map((n) => ({ id: `h${n}`, status: 'pending' })));
+      return ok(
+        [1, 2, 3, 4, 5].map((n) => ({
+          id: `h${n}`,
+          status: 'pending',
+          conversationId: `c${n}`,
+          reason: '客户要求人工',
+        })),
+      );
     }
     if (path === '/api/v1/workspaces/w1/offline-messages' && method === 'GET') {
       return ok([1, 2, 3, 4, 5, 6].map((n) => ({ id: `o${n}` })));
@@ -113,14 +120,16 @@ test('登录后在工作台查看关键状态与最近运行', async ({ page }) 
   await page.getByRole('link', { name: '工作台', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '工作台' })).toBeVisible();
   await expect(page.getByTestId('metric-租户数')).toHaveText('1');
-  await expect(page.getByLabel('工作空间')).toBeDisabled();
 
+  await page.getByRole('button', { name: '切换范围' }).click();
+  await expect(page.getByLabel('工作空间')).toBeDisabled();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByTestId('metric-当前租户工作空间数')).toHaveText('1');
   await page.getByLabel('工作空间').selectOption('w1');
+  await expect(page.getByRole('button', { name: '切换范围' })).toContainText('空间 A');
 
   await expect(page.getByTestId('metric-渠道')).toHaveText('2');
-  await expect(page.getByTestId('metric-Agent')).toHaveText('3');
+  await expect(page.getByTestId('metric-AI 智能体')).toHaveText('3');
   await expect(page.getByTestId('metric-知识库')).toHaveText('1');
   await expect(page.getByTestId('metric-工具')).toHaveText('4');
   await expect(page.getByTestId('attention-待接管')).toHaveText('5');
@@ -129,9 +138,13 @@ test('登录后在工作台查看关键状态与最近运行', async ({ page }) 
   await expect(page.getByTestId('attention-离线留言')).toHaveText('6');
   await expect(page.getByTestId('attention-失败 Run')).toHaveText('1');
 
-  await expect(page.getByRole('link', { name: 'run-1' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: '查看', exact: true }).first()).toHaveAttribute(
     'href',
     '/runs/run-1?tenant=t1&workspace=w1',
   );
   await expect(page.getByText('运营指标（解决率、用量、成本）将在 M6 交付，当前暂未启用。')).toBeVisible();
+
+  await page.getByRole('link', { name: /待接管/ }).click();
+  await page.waitForURL('**/queues**');
+  await expect(page.getByRole('heading', { level: 1, name: '待办中心' })).toBeVisible();
 });

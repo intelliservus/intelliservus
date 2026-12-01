@@ -168,6 +168,7 @@ async function mockApi(page: Page) {
 }
 
 async function selectWorkspace(page: Page) {
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

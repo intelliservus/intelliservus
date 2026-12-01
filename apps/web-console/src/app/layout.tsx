@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { ScopeProvider } from '@/app/scope';
-import { ScopeSwitcher } from '@/app/scope-switcher';
+import { ScopeBreadcrumb } from '@/app/scope-switcher';
 import { appModules, moduleGroups } from '@/app/modules';
+import { ModuleIcon } from '@/app/module-icons';
 import { useSession } from '@/app/session';
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/features/auth/auth-context';
@@ -28,7 +29,10 @@ function AppShell() {
     .map((group) => ({
       ...group,
       items: appModules.filter(
-        (item) => item.group === group.id && permissions.includes(item.permission),
+        (item) =>
+          !item.hidden &&
+          item.group === group.id &&
+          permissions.includes(item.permission),
       ),
     }))
     .filter((group) => group.items.length > 0);
@@ -66,15 +70,16 @@ function AppShell() {
                   title={item.title}
                   className={({ isActive }) =>
                     cn(
-                      'block truncate rounded-md py-2 text-sm transition-colors',
-                      collapsed ? 'px-2 text-center' : 'px-3',
+                      'flex items-center gap-2 rounded-md py-2 text-sm transition-colors',
+                      collapsed ? 'justify-center px-2' : 'px-3',
                       isActive
                         ? 'bg-primary text-primary-foreground'
                         : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                     )
                   }
                 >
-                  {collapsed ? item.title.slice(0, 1) : item.title}
+                  <ModuleIcon path={item.path} className="size-4 shrink-0" />
+                  {!collapsed && <span className="truncate">{item.title}</span>}
                 </NavLink>
               ))}
             </section>
@@ -83,7 +88,7 @@ function AppShell() {
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-14 items-center justify-between gap-4 border-b px-6">
-          <ScopeSwitcher />
+          <ScopeBreadcrumb />
           <div className="flex items-center gap-3">
             {session.status === 'authenticated' && (
               <span className="text-sm">{session.user.displayName}</span>

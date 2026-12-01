@@ -7,6 +7,7 @@ import { useScope } from '@/app/scope';
 import { DataTable } from '@/components/data-table/data-table';
 import { PageEmpty, PageError } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
+import { RelativeTime } from '@/components/relative-time';
 import { RunStateBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,10 +30,6 @@ const RUN_STATES = [
   { value: 'cancelled', label: '已取消' },
   { value: 'superseded', label: '被替代' },
 ] as const;
-
-function formatWhen(value?: string | null): string {
-  return value ? new Date(value).toLocaleString() : '—';
-}
 
 function formatDuration(run: AgentRun): string {
   if (!run.startedAt || !run.finishedAt) {
@@ -129,7 +126,7 @@ function RunsTable({
     },
     {
       id: 'agent',
-      header: 'Agent',
+      header: 'AI 智能体',
       cell: ({ row }) => agentName(row.original.agentId),
     },
     {
@@ -144,7 +141,9 @@ function RunsTable({
     {
       id: 'started',
       header: '开始时间',
-      cell: ({ row }) => formatWhen(row.original.startedAt ?? row.original.createdAt),
+      cell: ({ row }) => (
+        <RelativeTime value={row.original.startedAt ?? row.original.createdAt} />
+      ),
     },
     {
       id: 'duration',
@@ -191,6 +190,13 @@ function RunsTable({
             : null
       }
       emptyMessage="暂无运行记录"
+      emptyAction={
+        <Button variant="outline" size="sm" asChild>
+          <Link to={{ pathname: '/channels', search: searchParams.toString() }}>
+            连接 Chatwoot
+          </Link>
+        </Button>
+      }
       pagination={{
         hasNext: page.hasNext,
         hasPrev: page.hasPrev,

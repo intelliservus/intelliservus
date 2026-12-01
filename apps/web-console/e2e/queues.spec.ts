@@ -129,6 +129,7 @@ test('登录后在待办中心处理草稿与工具审批', async ({ page }) => 
 
   await page.getByRole('link', { name: '待办中心', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '待办中心' })).toBeVisible();
+  await page.getByRole('button', { name: '切换范围' }).click();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

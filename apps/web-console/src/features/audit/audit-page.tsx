@@ -5,6 +5,7 @@ import { useApi } from '@/api/api-context';
 import { DataTable } from '@/components/data-table/data-table';
 import { useCursorPagination } from '@/components/data-table/use-cursor-pagination';
 import { PageError } from '@/components/feedback/page-state';
+import { RelativeTime } from '@/components/relative-time';
 import { PageHeader } from '@/components/page-header';
 import { DecisionBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -162,7 +163,7 @@ function AuditTable({ filters }: { filters: AuditFilters }) {
     {
       accessorKey: 'createdAt',
       header: '时间',
-      cell: ({ getValue }) => new Date(String(getValue())).toLocaleString(),
+      cell: ({ getValue }) => <RelativeTime value={String(getValue())} />,
     },
     {
       id: 'actor',

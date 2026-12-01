@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '@/api/errors';
 import { useApi } from '@/api/api-context';
@@ -6,6 +6,7 @@ import { useScope } from '@/app/scope';
 import { useSession } from '@/app/session';
 import { PageEmpty, PageError, PageLoading } from '@/components/feedback/page-state';
 import { PageHeader } from '@/components/page-header';
+import { RelativeTime } from '@/components/relative-time';
 import { Badge } from '@/components/ui/badge';
 import { ResourceStatusBadge, RiskBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ import { useWorkspaceRuns } from '@/features/runs/runs-hooks';
 type QueueTab = 'handoffs' | 'drafts' | 'offline' | 'approvals' | 'runs';
 
 function formatWhen(value?: string | null): string {
-  return value ? new Date(value).toLocaleString() : '—';
+  return value ? new Date(value).toLocaleString('zh-CN') : '—';
 }
 
 const TABS: { id: QueueTab; label: string }[] = [
@@ -164,9 +165,14 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
                 }
               />
             ) : ids[tab].length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted-foreground">
-                当前没有待处理项。
-              </p>
+              <div className="space-y-3 p-6 text-center text-sm text-muted-foreground">
+                <p>当前没有待处理项。</p>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to={{ pathname: '/runs', search: location.search }}>
+                    查看运行
+                  </Link>
+                </Button>
+              </div>
             ) : (
               <ul className="divide-y" role="list">
                 {tab === 'handoffs' &&
@@ -186,7 +192,7 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
                       active={activeId === draft.id}
                       onClick={() => setSelectedId(draft.id)}
                       title={draft.content}
-                      meta={`${draft.sourceAutonomy} · ${formatWhen(draft.createdAt)}`}
+                      meta={<>{draft.sourceAutonomy} · <RelativeTime value={draft.createdAt} /></>}
                     />
                   ))}
                 {tab === 'offline' &&
@@ -196,7 +202,7 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
                       active={activeId === message.id}
                       onClick={() => setSelectedId(message.id)}
                       title={message.content}
-                      meta={formatWhen(message.createdAt)}
+                      meta={<RelativeTime value={message.createdAt} />}
                     />
                   ))}
                 {tab === 'approvals' &&
@@ -206,7 +212,7 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
                       active={activeId === approval.id}
                       onClick={() => setSelectedId(approval.id)}
                       title={`风险 ${approval.riskLevel}`}
-                      meta={`请求于 ${formatWhen(approval.requestedAt)}`}
+                      meta={<>请求于 <RelativeTime value={approval.requestedAt} /></>}
                     />
                   ))}
                 {tab === 'runs' &&
@@ -216,7 +222,7 @@ function QueuesPanel({ workspaceId }: { workspaceId: string }) {
                       active={activeId === run.id}
                       onClick={() => setSelectedId(run.id)}
                       title={run.errorCode ?? run.id}
-                      meta={`${run.agentId.slice(0, 8)} · ${formatWhen(run.createdAt)}`}
+                      meta={<>{run.agentId.slice(0, 8)} · <RelativeTime value={run.createdAt} /></>}
                     />
                   ))}
               </ul>
@@ -282,7 +288,7 @@ function QueueRow({
 }: {
   active: boolean;
   title: string;
-  meta: string;
+  meta: ReactNode;
   onClick: () => void;
 }) {
   return (

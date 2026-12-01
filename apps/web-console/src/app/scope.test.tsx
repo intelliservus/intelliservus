@@ -8,7 +8,7 @@ import { setupServer } from 'msw/node';
 import { createApiClient } from '@/api/client';
 import { ApiProvider } from '@/api/api-context';
 import { ScopeProvider, useScope } from '@/app/scope';
-import { ScopeSwitcher } from '@/app/scope-switcher';
+import { ScopeBreadcrumb } from '@/app/scope-switcher';
 import { SessionProvider, type SessionState } from '@/app/session';
 
 const server = setupServer();
@@ -72,7 +72,7 @@ function renderScope(session: SessionState, path = '/channels') {
         <SessionProvider value={session}>
           <MemoryRouter initialEntries={[path]}>
             <ScopeProvider>
-              <ScopeSwitcher />
+              <ScopeBreadcrumb />
               <Probe />
             </ScopeProvider>
           </MemoryRouter>
@@ -87,6 +87,8 @@ describe('全局范围上下文', () => {
     server.use(...handlers());
     renderScope(platform);
 
+    await userEvent.click(screen.getByRole('button', { name: '切换范围' }));
+    expect(screen.getByRole('button', { name: '切换范围' }).getAttribute('aria-expanded')).toBe('true');
     await waitFor(() =>
       expect(screen.getByRole('option', { name: '租户 B' })).toBeDefined(),
     );
@@ -96,6 +98,7 @@ describe('全局范围上下文', () => {
       expect(screen.getByRole('option', { name: '空间 B' })).toBeDefined(),
     );
     await userEvent.selectOptions(screen.getByLabelText('工作空间'), 'w2');
+    expect(screen.queryByLabelText('租户')).toBeNull();
 
     await waitFor(() =>
       expect(screen.getByTestId('probe').textContent).toContain('ready|t2|w2'),
@@ -130,6 +133,7 @@ describe('全局范围上下文', () => {
     await waitFor(() =>
       expect(screen.getByTestId('probe').textContent).toContain('invalid|t1|-'),
     );
+    await userEvent.click(screen.getByRole('button', { name: '切换范围' }));
     expect(screen.getByRole('alert')).toBeDefined();
   });
 

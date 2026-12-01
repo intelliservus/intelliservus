@@ -78,6 +78,15 @@ describe('空壳路由', () => {
     expect(screen.getByRole('heading', { level: 1, name: '页面不存在' })).toBeDefined();
   });
 
+  it('导航显示图标并隐藏未交付模块', () => {
+    renderAt('/');
+
+    expect(screen.getByRole('link', { name: 'AI 智能体' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: '评测' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '运营' })).toBeNull();
+    expect(document.querySelector('nav svg')).not.toBeNull();
+  });
+
   it('平台管理员根路径重定向到租户', () => {
     renderAt('/');
 
@@ -95,8 +104,8 @@ describe('角色默认落地与导航过滤', () => {
       permissions: ['overview:read', 'agent:read', 'agent:manage'],
     });
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Agent' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Agent' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'AI 智能体' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'AI 智能体' })).toBeDefined();
     expect(screen.queryByRole('link', { name: '模型' })).toBeNull();
   });
 
@@ -110,7 +119,7 @@ describe('角色默认落地与导航过滤', () => {
     });
 
     expect(screen.getByRole('heading', { level: 1, name: '待办中心' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Agent' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'AI 智能体' })).toBeNull();
   });
 });
 
