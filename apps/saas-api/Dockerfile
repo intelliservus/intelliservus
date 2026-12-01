@@ -27,4 +27,4 @@ COPY --from=build /app/scripts /app/scripts
 
 EXPOSE 3000
 
-CMD ["uvicorn", "saas_api.main:app", "--host", "0.0.0.0", "--port", "3000"]
+CMD ["sh", "scripts/entrypoint.sh"]

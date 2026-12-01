@@ -81,6 +81,9 @@ services:
     environment:
       - APP_ENV=production
       - PORT=3000
+      - BOOTSTRAP_ADMIN_EMAIL=${BOOTSTRAP_ADMIN_EMAIL:-}
+      - BOOTSTRAP_ADMIN_PASSWORD=${BOOTSTRAP_ADMIN_PASSWORD:-}
+      - BOOTSTRAP_ADMIN_NAME=${BOOTSTRAP_ADMIN_NAME:-}
       - DATABASE_URL=postgres://${PLATFORM_DB_USER:-platform}:${PLATFORM_DB_PASSWORD:-platform}@postgres:5432/${PLATFORM_DB_NAME:-platform}
       - JWT_SECRET=${JWT_SECRET:-local-development-jwt-secret-change-me-32chars}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:8080}
@@ -100,6 +103,10 @@ services:
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-}
       - MODEL_PROVIDER=${MODEL_PROVIDER:-anthropic}
+      - MODEL_BASE_URL=${MODEL_BASE_URL:-}
+      - MODEL_API_KEY=${MODEL_API_KEY:-}
+      - MODEL_NAME=${MODEL_NAME:-claude-sonnet-5-5}
+      - MODEL_TIMEOUT_SECONDS=${MODEL_TIMEOUT_SECONDS:-60}
       - MODEL_MAX_RETRIES=${MODEL_MAX_RETRIES:-2}
       - MODEL_PRICING_JSON=${MODEL_PRICING_JSON:-{}}
     depends_on:
@@ -118,7 +125,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
-      start_period: 10s
+      start_period: 30s
     deploy:
       resources:
         limits:
@@ -152,6 +159,10 @@ services:
       - EMBEDDING_API_KEY=${EMBEDDING_API_KEY:-}
       - EMBEDDING_PROVIDER=${EMBEDDING_PROVIDER:-}
       - MODEL_PROVIDER=${MODEL_PROVIDER:-anthropic}
+      - MODEL_BASE_URL=${MODEL_BASE_URL:-}
+      - MODEL_API_KEY=${MODEL_API_KEY:-}
+      - MODEL_NAME=${MODEL_NAME:-claude-sonnet-5-5}
+      - MODEL_TIMEOUT_SECONDS=${MODEL_TIMEOUT_SECONDS:-60}
       - MODEL_MAX_RETRIES=${MODEL_MAX_RETRIES:-2}
       - MODEL_PRICING_JSON=${MODEL_PRICING_JSON:-{}}
     depends_on:
