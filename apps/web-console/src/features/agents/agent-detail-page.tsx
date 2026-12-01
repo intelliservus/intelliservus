@@ -27,6 +27,7 @@ import type {
   AgentSnapshot,
   AgentVersion,
 } from '@/features/agents/agents-api';
+import { AgentBindingCard } from '@/features/agents/agent-binding-card';
 import {
   useAgent,
   useAgentVersions,
@@ -204,6 +205,12 @@ export function AgentDetailPage() {
               )}
             </CardContent>
           </Card>
+
+          <AgentBindingCard
+            agent={agent.data}
+            agentId={agentId}
+            canManage={canManage}
+          />
 
           <Card>
             <CardHeader>

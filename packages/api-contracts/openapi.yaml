@@ -3596,6 +3596,14 @@ components:
           enum: [A0, A1, A2]
         handoff_policy:
           $ref: '#/components/schemas/HandoffPolicy'
+        knowledge_base_version_id:
+          type: [string, 'null']
+          format: uuid
+        tool_version_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
         status:
           type: string
           enum: [active, archived]

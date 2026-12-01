@@ -1687,6 +1687,9 @@ export interface components {
             /** @enum {string} */
             autonomy?: "A0" | "A1" | "A2";
             handoff_policy?: components["schemas"]["HandoffPolicy"];
+            /** Format: uuid */
+            knowledge_base_version_id?: string | null;
+            tool_version_ids?: string[];
             /** @enum {string} */
             status?: "active" | "archived";
         };

@@ -7,6 +7,7 @@ export const knowledgeKeys = {
   bases: (workspaceId: string) => ['knowledge-bases', workspaceId] as const,
   documents: (kbId: string) => ['knowledge-documents', kbId] as const,
   versions: (documentId: string) => ['document-versions', documentId] as const,
+  kbVersions: (kbId: string) => ['knowledge-base-versions', kbId] as const,
 };
 
 export function useKnowledgeBases(client: ApiClient, workspaceId: string) {
@@ -58,6 +59,18 @@ export function useDocumentVersions(client: ApiClient, documentId: string, enabl
     queryKey: knowledgeKeys.versions(documentId),
     queryFn: () => createKnowledgeApi(client).listVersions(documentId),
     enabled: enabled && Boolean(documentId),
+  });
+}
+
+export function useKnowledgeBaseVersions(
+  client: ApiClient,
+  kbId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: knowledgeKeys.kbVersions(kbId),
+    queryFn: () => createKnowledgeApi(client).listKbVersions(kbId),
+    enabled: enabled && Boolean(kbId),
   });
 }
 

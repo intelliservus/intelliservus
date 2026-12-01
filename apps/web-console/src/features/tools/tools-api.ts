@@ -17,6 +17,8 @@ export function createToolsApi(client: ApiClient) {
       client.post<Tool>(`workspaces/${workspaceId}/tools`, input),
     createVersion: (toolId: string, input: CreateToolVersionInput) =>
       client.post<ToolVersion>(`tools/${toolId}/versions`, input),
+    listVersions: (toolId: string) =>
+      client.get<ToolVersion[]>(`tools/${toolId}/versions`),
     test: (toolId: string, input: ToolTestInput) =>
       client.post<ToolTestResult>(`tools/${toolId}/test`, input),
     listCredentials: (toolId: string) =>

@@ -30,6 +30,8 @@ export function createKnowledgeApi(client: ApiClient) {
     },
     listVersions: (documentId: string) =>
       client.get<DocumentVersion[]>(`documents/${documentId}/versions`),
+    listKbVersions: (kbId: string) =>
+      client.get<KnowledgeBaseVersion[]>(`kb/${kbId}/versions`),
     publish: (kbId: string) =>
       client.post<KnowledgeBaseVersion>(`kb/${kbId}/publish`, {}),
   };

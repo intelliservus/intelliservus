@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -14,6 +14,16 @@ import { AgentsPage } from '@/features/agents/agents-page';
 const server = setupServer();
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeEach(() => {
+  server.use(
+    http.get('*/api/v1/workspaces/w1/knowledge-bases', () =>
+      HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+    ),
+    http.get('*/api/v1/workspaces/w1/tools', () =>
+      HttpResponse.json({ data: [], meta: { request_id: 'r' } }),
+    ),
+  );
+});
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
 

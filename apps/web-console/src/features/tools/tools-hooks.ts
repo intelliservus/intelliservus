@@ -11,6 +11,7 @@ import {
 export const toolKeys = {
   all: ['tools'] as const,
   list: (workspaceId: string) => ['tools', workspaceId] as const,
+  versions: (toolId: string) => ['tool-versions', toolId] as const,
   credentials: (toolId: string) => ['tool-credentials', toolId] as const,
 };
 
@@ -35,6 +36,14 @@ export function useCreateToolVersion(client: ApiClient, toolId: string) {
   return useMutation({
     mutationFn: (input: CreateToolVersionInput) =>
       createToolsApi(client).createVersion(toolId, input),
+  });
+}
+
+export function useToolVersions(client: ApiClient, toolId: string, enabled = true) {
+  return useQuery({
+    queryKey: toolKeys.versions(toolId),
+    queryFn: () => createToolsApi(client).listVersions(toolId),
+    enabled: enabled && Boolean(toolId),
   });
 }
 
