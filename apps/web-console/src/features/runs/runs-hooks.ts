@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ApiClient } from '@/api/client';
+import { useCursorPagination } from '@/components/data-table/use-cursor-pagination';
 import { createRunsApi } from '@/features/runs/runs-api';
 
 export const runKeys = {
@@ -18,8 +19,26 @@ export function useWorkspaceRuns(
 ) {
   return useQuery({
     queryKey: runKeys.list(workspaceId, state),
-    queryFn: () => createRunsApi(client).list(workspaceId, limit, state),
+    queryFn: () => createRunsApi(client).list(workspaceId, { limit, state }),
     enabled: Boolean(workspaceId),
+  });
+}
+
+export function useRunPage(
+  client: ApiClient,
+  workspaceId: string,
+  state?: string,
+  pageSize = 20,
+) {
+  return useCursorPagination({
+    queryKey: runKeys.list(workspaceId, state),
+    pageSize,
+    fetchPage: ({ cursor, pageSize: size }) =>
+      createRunsApi(client).list(workspaceId, {
+        limit: size,
+        state,
+        cursor,
+      }),
   });
 }
 

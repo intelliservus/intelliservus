@@ -10,6 +10,7 @@ import { ApiProvider } from '@/api/api-context';
 import { SessionProvider, type SessionState } from '@/app/session';
 import { RunDetailPage } from '@/features/runs/run-detail-page';
 import { RunsPage } from '@/features/runs/runs-page';
+import { ScopeTestProvider, createScope } from '@/test/scope';
 
 const server = setupServer();
 
@@ -84,10 +85,12 @@ function renderAt(session: SessionState, path = '/runs/r1') {
       <ApiProvider client={createApiClient()}>
         <SessionProvider value={session}>
           <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="/runs" element={<RunsPage />} />
-              <Route path="/runs/:runId" element={<RunDetailPage />} />
-            </Routes>
+            <ScopeTestProvider value={createScope({ workspaceId: 'w1' })}>
+              <Routes>
+                <Route path="/runs" element={<RunsPage />} />
+                <Route path="/runs/:runId" element={<RunDetailPage />} />
+              </Routes>
+            </ScopeTestProvider>
           </MemoryRouter>
         </SessionProvider>
       </ApiProvider>
@@ -103,6 +106,15 @@ describe('运行页面', () => {
       ),
       http.get('*/api/v1/agent-runs/r1/trace', () =>
         HttpResponse.json({ data: trace(), meta: { request_id: 'r' } }),
+      ),
+      http.get('*/api/v1/workspaces/w1/agent-runs', () =>
+        HttpResponse.json({
+          data: { items: [run()], next_cursor: null },
+          meta: { request_id: 'r' },
+        }),
+      ),
+      http.get('*/api/v1/workspaces/w1/agents', () =>
+        HttpResponse.json({ data: [{ id: 'a1', name: 'Agent A' }], meta: { request_id: 'r' } }),
       ),
     );
 
@@ -183,7 +195,7 @@ describe('运行页面', () => {
     const dialog = screen.getByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: '取消运行' }));
 
-    await waitFor(() => expect(screen.getByText('cancelled')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('已取消')).toBeDefined());
     expect(screen.queryByRole('button', { name: '取消运行' })).toBeNull();
   });
 
@@ -198,7 +210,7 @@ describe('运行页面', () => {
     );
 
     renderAt(manager);
-    await waitFor(() => expect(screen.getByText('succeeded')).toBeDefined());
+    await waitFor(() => expect(screen.getByText('成功')).toBeDefined());
 
     expect(screen.queryByRole('button', { name: '取消运行' })).toBeNull();
   });

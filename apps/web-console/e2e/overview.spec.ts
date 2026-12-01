@@ -69,17 +69,30 @@ async function mockApi(page: Page) {
       return ok([{ id: 'tl1' }, { id: 'tl2' }, { id: 'tl3' }, { id: 'tl4' }]);
     }
     if (path === '/api/v1/workspaces/w1/handoffs' && method === 'GET') {
-      return ok([1, 2, 3, 4, 5].map((n) => ({ id: `h${n}` })));
+      return ok([1, 2, 3, 4, 5].map((n) => ({ id: `h${n}`, status: 'pending' })));
     }
     if (path === '/api/v1/workspaces/w1/offline-messages' && method === 'GET') {
       return ok([1, 2, 3, 4, 5, 6].map((n) => ({ id: `o${n}` })));
     }
     if (path === '/api/v1/workspaces/w1/tool-approvals' && method === 'GET') {
-      return ok([1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}` })));
+      return ok([1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, state: 'pending' })));
+    }
+    if (path === '/api/v1/workspaces/w1/reply-drafts' && method === 'GET') {
+      return ok({
+        items: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `d${n}`, content: `建议 ${n}` })),
+        next_cursor: null,
+      });
     }
     if (path === '/api/v1/workspaces/w1/agent-runs' && method === 'GET') {
+      const url = new URL(request.url());
+      if (url.searchParams.get('state') === 'failed') {
+        return ok({
+          items: [{ id: 'run-f', state: 'failed', agentId: 'a1', createdAt: '2026-12-01T07:00:00Z' }],
+          next_cursor: null,
+        });
+      }
       return ok({
-        items: [{ id: 'run-1', state: 'succeeded', createdAt: '2026-12-01T09:00:00Z' }],
+        items: [{ id: 'run-1', state: 'succeeded', agentId: 'a1', createdAt: '2026-12-01T09:00:00Z' }],
         next_cursor: null,
       });
     }
@@ -110,9 +123,11 @@ test('登录后在工作台查看关键状态与最近运行', async ({ page }) 
   await expect(page.getByTestId('metric-Agent')).toHaveText('3');
   await expect(page.getByTestId('metric-知识库')).toHaveText('1');
   await expect(page.getByTestId('metric-工具')).toHaveText('4');
-  await expect(page.getByTestId('metric-接管记录')).toHaveText('5');
-  await expect(page.getByTestId('metric-待处理离线留言')).toHaveText('6');
-  await expect(page.getByTestId('metric-待审批工具')).toHaveText('7');
+  await expect(page.getByTestId('attention-待接管')).toHaveText('5');
+  await expect(page.getByTestId('attention-待确认草稿')).toHaveText('8');
+  await expect(page.getByTestId('attention-待审批工具')).toHaveText('7');
+  await expect(page.getByTestId('attention-离线留言')).toHaveText('6');
+  await expect(page.getByTestId('attention-失败 Run')).toHaveText('1');
 
   await expect(page.getByRole('link', { name: 'run-1' })).toHaveAttribute(
     'href',

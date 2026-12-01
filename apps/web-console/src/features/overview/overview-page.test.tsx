@@ -63,31 +63,43 @@ function dashboardHandlers({ channels = true }: { channels?: boolean } = {}) {
       ok([{ id: 'tl1' }, { id: 'tl2' }, { id: 'tl3' }, { id: 'tl4' }]),
     ),
     http.get('*/api/v1/workspaces/w1/handoffs', () =>
-      ok([{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }, { id: 'h4' }, { id: 'h5' }]),
+      ok(
+        [1, 2, 3, 4, 5].map((n) => ({ id: `h${n}`, status: 'pending' })),
+      ),
+    ),
+    http.get('*/api/v1/workspaces/w1/reply-drafts', () =>
+      ok({
+        items: [
+          { id: 'd1', state: 'pending', content: '建议一' },
+          { id: 'd2', state: 'pending', content: '建议二' },
+        ],
+        next_cursor: null,
+      }),
     ),
     http.get('*/api/v1/workspaces/w1/offline-messages', () =>
       ok([{ id: 'o1' }, { id: 'o2' }, { id: 'o3' }, { id: 'o4' }, { id: 'o5' }, { id: 'o6' }]),
     ),
     http.get('*/api/v1/workspaces/w1/tool-approvals', () =>
-      ok([
-        { id: 'p1' },
-        { id: 'p2' },
-        { id: 'p3' },
-        { id: 'p4' },
-        { id: 'p5' },
-        { id: 'p6' },
-        { id: 'p7' },
-      ]),
+      ok([1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, state: 'pending' }))),
     ),
-    http.get('*/api/v1/workspaces/w1/agent-runs', () =>
-      ok({
+    http.get('*/api/v1/workspaces/w1/agent-runs', ({ request }) => {
+      const state = new URL(request.url).searchParams.get('state');
+      if (state === 'failed') {
+        return ok({
+          items: [
+            { id: 'run-f', state: 'failed', agentId: 'a1', createdAt: '2026-12-01T07:00:00Z' },
+          ],
+          next_cursor: null,
+        });
+      }
+      return ok({
         items: [
-          { id: 'run-1', state: 'succeeded', createdAt: '2026-12-01T09:00:00Z' },
-          { id: 'run-2', state: 'running', createdAt: '2026-12-01T08:00:00Z' },
+          { id: 'run-1', state: 'succeeded', agentId: 'a1', createdAt: '2026-12-01T09:00:00Z' },
+          { id: 'run-2', state: 'running', agentId: 'a2', createdAt: '2026-12-01T08:00:00Z' },
         ],
         next_cursor: null,
-      }),
-    ),
+      });
+    }),
   ];
 }
 
@@ -128,9 +140,11 @@ describe('工作台页面', () => {
     expect(screen.getByTestId('metric-Agent').textContent).toBe('3');
     expect(screen.getByTestId('metric-知识库').textContent).toBe('1');
     expect(screen.getByTestId('metric-工具').textContent).toBe('4');
-    expect(screen.getByTestId('metric-接管记录').textContent).toBe('5');
-    expect(screen.getByTestId('metric-待处理离线留言').textContent).toBe('6');
-    expect(screen.getByTestId('metric-待审批工具').textContent).toBe('7');
+    expect(screen.getByTestId('attention-待接管').textContent).toBe('5');
+    expect(screen.getByTestId('attention-待确认草稿').textContent).toBe('2');
+    expect(screen.getByTestId('attention-待审批工具').textContent).toBe('7');
+    expect(screen.getByTestId('attention-离线留言').textContent).toBe('6');
+    expect(screen.getByTestId('attention-失败 Run').textContent).toBe('1');
 
     const runLink = screen.getByRole('link', { name: 'run-1' });
     expect(runLink.getAttribute('href')).toBe('/runs/run-1');

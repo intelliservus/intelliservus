@@ -7,9 +7,15 @@ export type AgentRunTrace = components['schemas']['AgentRunTrace'];
 
 export function createRunsApi(client: ApiClient) {
   return {
-    list: (workspaceId: string, limit = 10, state?: string) => {
-      const params = new URLSearchParams({ limit: String(limit) });
-      if (state) params.set('state', state);
+    list: (
+      workspaceId: string,
+      options: { limit?: number; state?: string; cursor?: string | null } = {},
+    ) => {
+      const params = new URLSearchParams({
+        limit: String(options.limit ?? 10),
+      });
+      if (options.state) params.set('state', options.state);
+      if (options.cursor) params.set('cursor', options.cursor);
       return client.get<AgentRunPage>(
         `workspaces/${workspaceId}/agent-runs?${params.toString()}`,
       );

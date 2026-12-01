@@ -18,6 +18,23 @@ import {
 
 const CANCELLABLE = new Set(['queued', 'running']);
 
+const STATE_LABELS: Record<string, string> = {
+  queued: '排队',
+  running: '运行中',
+  succeeded: '成功',
+  failed: '失败',
+  cancelled: '已取消',
+  superseded: '被替代',
+};
+
+function durationOf(startedAt?: string | null, finishedAt?: string | null): string {
+  if (!startedAt || !finishedAt) {
+    return '—';
+  }
+  const ms = new Date(finishedAt).getTime() - new Date(startedAt).getTime();
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
 export function RunDetailPage() {
   const api = useApi();
   const session = useSession();
@@ -54,7 +71,9 @@ export function RunDetailPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <CardTitle className="font-mono text-sm">{run.data.id}</CardTitle>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">{run.data.state}</Badge>
+                  <Badge variant={run.data.state === 'failed' ? 'destructive' : 'outline'}>
+                    {STATE_LABELS[run.data.state] ?? run.data.state}
+                  </Badge>
                   {canCancel && CANCELLABLE.has(run.data.state) && (
                     <Button
                       variant="destructive"
@@ -69,8 +88,14 @@ export function RunDetailPage() {
             </CardHeader>
             <CardContent>
               <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                <Item label="Agent" value={run.data.agentId} />
                 <Item label="Agent 版本" value={run.data.agentVersionId} />
+                <Item label="会话" value={run.data.conversationId} />
                 <Item label="模型" value={run.data.model ?? '—'} />
+                <Item
+                  label="耗时"
+                  value={durationOf(run.data.startedAt, run.data.finishedAt)}
+                />
                 <Item label="Trace ID" value={run.data.traceId || '—'} />
                 <Item label="错误码" value={run.data.errorCode ?? '—'} />
                 <Item label="输入 tokens" value={run.data.inputTokens ?? '—'} />

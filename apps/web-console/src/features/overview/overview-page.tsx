@@ -20,6 +20,7 @@ import {
   useHandoffs,
   useOfflineMessages,
   useToolApprovals,
+  useWorkspaceDrafts,
 } from '@/features/collaboration/collaboration-hooks';
 import { useKnowledgeBases } from '@/features/knowledge/knowledge-hooks';
 import { useWorkspaceRuns } from '@/features/runs/runs-hooks';
@@ -82,70 +83,124 @@ function WorkspaceDashboard({ workspaceId }: { workspaceId: string }) {
   const knowledge = useKnowledgeBases(api, workspaceId);
   const tools = useTools(api, workspaceId);
   const handoffs = useHandoffs(api, workspaceId);
+  const drafts = useWorkspaceDrafts(api, workspaceId, 'pending');
   const offline = useOfflineMessages(api, workspaceId, 'pending');
   const approvals = useToolApprovals(api, workspaceId);
   const runs = useWorkspaceRuns(api, workspaceId);
+  const failedRuns = useWorkspaceRuns(api, workspaceId, 50, 'failed');
+  const location = useLocation();
+
+  const pendingHandoffs = (handoffs.data ?? []).filter(
+    (handoff) => handoff.status === 'pending',
+  ).length;
+  const pendingApprovals = (approvals.data ?? []).filter(
+    (approval) => approval.state === 'pending',
+  ).length;
+  const queueHref = { pathname: '/queues', search: location.search };
 
   return (
     <div className="space-y-4">
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard
-          label="渠道"
-          value={channels.data?.channels.length}
-          isLoading={channels.isPending}
-          isError={channels.isError}
-          onRetry={() => void channels.refetch()}
-        />
-        <MetricCard
-          label="Agent"
-          value={agents.data?.length}
-          isLoading={agents.isPending}
-          isError={agents.isError}
-          onRetry={() => void agents.refetch()}
-        />
-        <MetricCard
-          label="知识库"
-          value={knowledge.data?.length}
-          isLoading={knowledge.isPending}
-          isError={knowledge.isError}
-          onRetry={() => void knowledge.refetch()}
-        />
-        <MetricCard
-          label="工具"
-          value={tools.data?.length}
-          isLoading={tools.isPending}
-          isError={tools.isError}
-          onRetry={() => void tools.refetch()}
-        />
-      </section>
-
-      <section className="grid gap-3 sm:grid-cols-3">
-        <MetricCard
-          label="接管记录"
-          value={handoffs.data?.length}
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <AttentionCard
+          label="待接管"
+          value={pendingHandoffs}
+          to={queueHref}
           isLoading={handoffs.isPending}
           isError={handoffs.isError}
-          onRetry={() => void handoffs.refetch()}
         />
-        <MetricCard
-          label="待处理离线留言"
-          value={offline.data?.length}
-          isLoading={offline.isPending}
-          isError={offline.isError}
-          onRetry={() => void offline.refetch()}
+        <AttentionCard
+          label="待确认草稿"
+          value={drafts.data?.items.length}
+          to={queueHref}
+          isLoading={drafts.isPending}
+          isError={drafts.isError}
         />
-        <MetricCard
+        <AttentionCard
           label="待审批工具"
-          value={approvals.data?.length}
+          value={pendingApprovals}
+          to={queueHref}
           isLoading={approvals.isPending}
           isError={approvals.isError}
-          onRetry={() => void approvals.refetch()}
+        />
+        <AttentionCard
+          label="离线留言"
+          value={offline.data?.length}
+          to={queueHref}
+          isLoading={offline.isPending}
+          isError={offline.isError}
+        />
+        <AttentionCard
+          label="失败 Run"
+          value={failedRuns.data?.items.length}
+          to={queueHref}
+          isLoading={failedRuns.isPending}
+          isError={failedRuns.isError}
         />
       </section>
 
-      <RecentRuns runs={runs} />
+      <section className="space-y-2">
+        <h2 className="text-sm font-medium text-muted-foreground">资源</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <MetricCard
+            label="渠道"
+            value={channels.data?.channels.length}
+            isLoading={channels.isPending}
+            isError={channels.isError}
+            onRetry={() => void channels.refetch()}
+          />
+          <MetricCard
+            label="Agent"
+            value={agents.data?.length}
+            isLoading={agents.isPending}
+            isError={agents.isError}
+            onRetry={() => void agents.refetch()}
+          />
+          <MetricCard
+            label="知识库"
+            value={knowledge.data?.length}
+            isLoading={knowledge.isPending}
+            isError={knowledge.isError}
+            onRetry={() => void knowledge.refetch()}
+          />
+          <MetricCard
+            label="工具"
+            value={tools.data?.length}
+            isLoading={tools.isPending}
+            isError={tools.isError}
+            onRetry={() => void tools.refetch()}
+          />
+        </div>
+      </section>
+
+      <RecentRuns runs={runs} workspaceId={workspaceId} />
       <QuickLinks />
     </div>
+  );
+}
+
+function AttentionCard({
+  label,
+  value,
+  to,
+  isLoading,
+  isError,
+}: {
+  label: string;
+  value?: number;
+  to: { pathname: string; search: string };
+  isLoading: boolean;
+  isError: boolean;
+}) {
+  return (
+    <Link
+      to={to}
+      className="block rounded-lg border bg-card p-4 transition-colors hover:bg-accent"
+    >
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="mt-1 text-2xl font-semibold" data-testid={`attention-${label}`}>
+        {isLoading ? '…' : isError ? '—' : (value ?? 0)}
+      </p>
+    </Link>
   );
 }
 
@@ -188,10 +243,16 @@ function MetricCard({
 
 function RecentRuns({
   runs,
+  workspaceId,
 }: {
   runs: ReturnType<typeof useWorkspaceRuns>;
+  workspaceId: string;
 }) {
+  const api = useApi();
+  const agents = useAgents(api, workspaceId);
   const location = useLocation();
+  const agentName = (agentId: string) =>
+    (agents.data ?? []).find((agent) => agent.id === agentId)?.name ?? agentId.slice(0, 8);
   return (
     <Card>
       <CardHeader>
@@ -219,6 +280,7 @@ function RecentRuns({
                   {run.id}
                 </Link>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <span>{agentName(run.agentId)}</span>
                   <Badge variant="outline">{run.state}</Badge>
                   <span>
                     {run.createdAt
