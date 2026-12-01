@@ -1738,6 +1738,52 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /workspaces/{id}/reply-drafts:
+    parameters:
+      - $ref: '#/components/parameters/ResourceId'
+    get:
+      operationId: listWorkspaceReplyDrafts
+      summary: 工作空间的回复草稿列表
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: state
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 草稿分页
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReplyDraftPage'
+                  meta:
+                    $ref: '#/components/schemas/ApiMeta'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /conversations/{id}/drafts:
     parameters:
       - $ref: '#/components/parameters/ResourceId'
@@ -3158,6 +3204,16 @@ components:
         sentAt:
           type: [string, 'null']
           format: date-time
+    ReplyDraftPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplyDraft'
+        next_cursor:
+          type: [string, 'null']
     ConfirmDraftRequest:
       type: object
       additionalProperties: false

@@ -155,6 +155,7 @@ test('登录后从页面配置渠道并发布 Agent 版本', async ({ page }) =>
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 渠道
   await page.getByRole('link', { name: '渠道', exact: true }).click();

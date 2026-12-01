@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocation, useNavigate } from 'react-router';
@@ -17,12 +17,23 @@ const loginSchema = z.object({
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { session, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const from = (location.state as { from?: string } | null)?.from ?? '/';
+  const redirected = useRef(false);
+
+  useEffect(() => {
+    if (redirected.current) {
+      return;
+    }
+    if (session.status === 'authenticated' && location.pathname === '/login') {
+      redirected.current = true;
+      navigate(from, { replace: true });
+    }
+  }, [session.status, location.pathname, from, navigate]);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -33,7 +44,6 @@ export function LoginPage() {
     setSubmitError(null);
     try {
       await login(values);
-      navigate(from, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof ApiError ? error.message : '登录失败，请稍后重试');
     }

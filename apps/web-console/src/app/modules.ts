@@ -19,6 +19,7 @@ export const moduleGroups: readonly { id: ModuleGroup; label: string }[] = [
 
 export const appModules: readonly AppModule[] = [
   { path: 'overview', title: '工作台', description: '总览平台与企业客服运营情况', permission: 'overview:read', group: 'operations' },
+  { path: 'queues', title: '待办中心', description: '接管、草稿、离线留言与工具审批', permission: 'handoff:read', group: 'operations' },
   { path: 'tenants', title: '租户', description: '租户信息与平台级资源管理', permission: 'tenant:read', group: 'platform' },
   { path: 'workspaces', title: '工作空间', description: '工作空间、成员与角色', permission: 'workspace:read', group: 'platform' },
   { path: 'channels', title: '渠道', description: '渠道配置与 Chatwoot Account / Inbox 映射', permission: 'channel:read', group: 'configuration' },
@@ -46,7 +47,7 @@ export function resolveHomePath(session: SessionState): string {
     return '/agents';
   }
   if (permissions.includes('handoff:manage')) {
-    return '/collaboration';
+    return '/queues';
   }
   if (permissions.includes('workspace:manage')) {
     return '/workspaces';

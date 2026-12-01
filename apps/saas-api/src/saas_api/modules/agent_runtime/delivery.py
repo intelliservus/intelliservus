@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from ...common.config import Settings
+from ...common.cursor import decode_cursor, encode_cursor
 from ...common.errors import AppError
 from ...common.logging import JsonLogger
 from ...database.transaction import tenant_context
@@ -15,6 +16,7 @@ from ..audit.service import AuditService
 from ..auth.principal import AuthenticatedUser
 from ..channel_mapping.reply import ReplySender
 from ..support_adapter.repositories import MessagesRepository
+from ..tenant.repositories import WorkspacesRepository
 from .drafts import ReplyDraftRecord, ReplyDraftsRepository
 from .repositories import AgentRunsRepository
 
@@ -229,6 +231,40 @@ class DraftService:
                 conversation_id
             )
         return [draft.to_dict() for draft in drafts]
+
+    async def list_for_workspace(
+        self,
+        principal: AuthenticatedUser,
+        workspace_id: str,
+        *,
+        limit: int,
+        cursor: str | None,
+        state: str | None,
+    ) -> dict[str, Any]:
+        if limit < 1 or limit > 100:
+            raise AppError(400, "PARAM_INVALID", "limit must be between 1 and 100")
+        scope = None if principal.scope == "platform" else principal.tenant_id
+        if principal.scope == "tenant" and not principal.tenant_id:
+            raise AppError(403, "AUTH_FORBIDDEN", "tenant context required")
+        async with tenant_context(self._pool, scope) as conn:
+            workspace = await WorkspacesRepository(conn).find_by_id(workspace_id)
+            if workspace is None:
+                raise AppError(404, "RESOURCE_NOT_FOUND", "workspace not found")
+            rows = await ReplyDraftsRepository(conn).list_for_workspace(
+                workspace_id=workspace_id,
+                limit=limit,
+                cursor=decode_cursor(cursor) if cursor else None,
+                state=state,
+            )
+        has_more = len(rows) > limit
+        items = rows[:limit]
+        next_cursor = None
+        if has_more and items:
+            next_cursor = encode_cursor(items[-1].created_at, items[-1].id)
+        return {
+            "items": [draft.to_dict() for draft in items],
+            "next_cursor": next_cursor,
+        }
 
     async def get_for_run(
         self, principal: AuthenticatedUser, run_id: str

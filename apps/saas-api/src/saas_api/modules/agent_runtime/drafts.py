@@ -150,6 +150,33 @@ class ReplyDraftsRepository(Repository):
             rows = await cur.fetchall()
         return [_draft(row) for row in rows]
 
+    async def list_for_workspace(
+        self,
+        *,
+        workspace_id: str,
+        limit: int,
+        cursor: tuple[datetime, str] | None,
+        state: str | None,
+    ) -> list[ReplyDraftRecord]:
+        clauses = ["workspace_id = %s"]
+        params: list[Any] = [workspace_id]
+        if state is not None:
+            clauses.append("state = %s")
+            params.append(state)
+        if cursor is not None:
+            clauses.append("(created_at, id) < (%s, %s)")
+            params.extend(cursor)
+        params.append(limit + 1)
+        sql = (
+            f"SELECT {DRAFT_COLUMNS} FROM agent.reply_drafts WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY created_at DESC, id DESC LIMIT %s"
+        )
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(sql, params)
+            rows = await cur.fetchall()
+        return [_draft(row) for row in rows]
+
     async def claim(
         self, draft_id: str, *, confirmed_content: str | None
     ) -> ReplyDraftRecord | None:

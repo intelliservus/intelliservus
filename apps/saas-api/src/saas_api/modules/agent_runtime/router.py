@@ -78,6 +78,26 @@ async def get_run_draft(
     return envelope(await _drafts(request).get_for_run(principal, str(run_id)))
 
 
+@router.get("/workspaces/{workspace_id}/reply-drafts")
+async def list_workspace_drafts(
+    workspace_id: uuid.UUID,
+    request: Request,
+    principal: Annotated[AuthenticatedUser, Depends(require_permission("run:read"))],
+    limit: int = 20,
+    cursor: str | None = None,
+    state: str | None = None,
+) -> dict[str, Any]:
+    return envelope(
+        await _drafts(request).list_for_workspace(
+            principal,
+            str(workspace_id),
+            limit=limit,
+            cursor=cursor,
+            state=state,
+        )
+    )
+
+
 @router.get("/conversations/{conversation_id}/drafts")
 async def list_conversation_drafts(
     conversation_id: uuid.UUID,

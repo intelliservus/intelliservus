@@ -68,6 +68,7 @@ test('登录 → 进入控制台 → 登出，且凭证不落浏览器存储', a
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   await expect(page.getByRole('heading', { level: 1, name: '租户' })).toBeVisible();
   await expect(page.getByText('E2E 用户')).toBeVisible();

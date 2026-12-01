@@ -100,7 +100,7 @@ describe('角色默认落地与导航过滤', () => {
     expect(screen.queryByRole('link', { name: '模型' })).toBeNull();
   });
 
-  it('客服主管根路径落地到协作', () => {
+  it('客服主管根路径落地到待办中心', () => {
     renderAt('/', {
       status: 'authenticated',
       user: { id: 'u4', displayName: '客服主管' },
@@ -109,7 +109,7 @@ describe('角色默认落地与导航过滤', () => {
       permissions: ['handoff:read', 'handoff:manage'],
     });
 
-    expect(screen.getByRole('heading', { level: 1, name: '协作' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: '待办中心' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Agent' })).toBeNull();
   });
 });

@@ -147,6 +147,7 @@ test('登录后从页面创建模型配置并查询/取消 Run', async ({ page }
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 模型
   await page.getByRole('link', { name: '模型', exact: true }).click();

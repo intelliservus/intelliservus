@@ -121,6 +121,7 @@ test('登录后保存身份配置并吊销身份链接', async ({ page }) => {
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   await page.getByRole('link', { name: '身份', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '身份' })).toBeVisible();

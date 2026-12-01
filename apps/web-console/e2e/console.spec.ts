@@ -93,6 +93,7 @@ test('登录后从页面验证租户、工作空间与成员角色', async ({ pa
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 租户
   await page.getByRole('link', { name: '租户', exact: true }).click();

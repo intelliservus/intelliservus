@@ -122,8 +122,10 @@ test('登录后编辑工作时间并手动创建接管', async ({ page }) => {
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   await page.getByRole('link', { name: '协作', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: '协作' })).toBeVisible();
   await page.getByLabel('租户').selectOption('t1');
   await expect(page.getByLabel('工作空间')).toBeEnabled();
   await page.getByLabel('工作空间').selectOption('w1');

@@ -13,6 +13,8 @@ export const collaborationKeys = {
     ['offline-messages', workspaceId, status] as const,
   offlineAll: (workspaceId: string) => ['offline-messages', workspaceId] as const,
   drafts: (conversationId: string) => ['drafts', conversationId] as const,
+  workspaceDrafts: (workspaceId: string, state?: string) =>
+    ['workspace-drafts', workspaceId, state ?? 'all'] as const,
   approvals: (workspaceId: string) => ['tool-approvals', workspaceId] as const,
 };
 
@@ -92,13 +94,31 @@ export function useConversationDrafts(client: ApiClient, conversationId: string)
   });
 }
 
+export function useWorkspaceDrafts(
+  client: ApiClient,
+  workspaceId: string,
+  state = 'pending',
+) {
+  return useQuery({
+    queryKey: collaborationKeys.workspaceDrafts(workspaceId, state),
+    queryFn: () =>
+      createCollaborationApi(client).listWorkspaceDrafts(workspaceId, {
+        state,
+        limit: 50,
+      }),
+    enabled: Boolean(workspaceId),
+  });
+}
+
 export function useConfirmDraft(client: ApiClient, conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ draftId, content }: { draftId: string; content?: string }) =>
       createCollaborationApi(client).confirmDraft(draftId, content),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: collaborationKeys.drafts(conversationId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: collaborationKeys.drafts(conversationId) });
+      return queryClient.invalidateQueries({ queryKey: ['workspace-drafts'] });
+    },
   });
 }
 
@@ -107,8 +127,10 @@ export function useRejectDraft(client: ApiClient, conversationId: string) {
   return useMutation({
     mutationFn: ({ draftId, reason }: { draftId: string; reason: string }) =>
       createCollaborationApi(client).rejectDraft(draftId, reason),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: collaborationKeys.drafts(conversationId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: collaborationKeys.drafts(conversationId) });
+      return queryClient.invalidateQueries({ queryKey: ['workspace-drafts'] });
+    },
   });
 }
 

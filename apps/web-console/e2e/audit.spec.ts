@@ -94,6 +94,7 @@ test('登录后查询、过滤并翻页审计日志', async ({ page }) => {
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   await page.getByRole('link', { name: '审计', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '审计' })).toBeVisible();

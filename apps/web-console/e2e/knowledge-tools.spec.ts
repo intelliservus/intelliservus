@@ -180,6 +180,7 @@ test('登录后从页面摄取并发布知识库、创建并测试工具', async
   await page.getByLabel('邮箱').fill('admin@example.com');
   await page.getByLabel('密码').fill('password123');
   await page.getByRole('button', { name: '登录' }).click();
+  await page.waitForURL((url) => !['/', '/login'].includes(url.pathname));
 
   // 知识库
   await page.getByRole('link', { name: '知识库', exact: true }).click();
